@@ -1,0 +1,7 @@
+# 비밀값은 커밋하지 않는다(repo-baseline POLICY §7)
+.env
+.env.*
+*.pem
+*.key
+*.p12
+!.env.example

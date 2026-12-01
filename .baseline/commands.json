@@ -1,0 +1,16 @@
+{
+  "build": "N/A: 배포하지 않는다",
+  "check": [
+    "python3",
+    "-I",
+    ".baseline/baseline.py",
+    "check"
+  ],
+  "setup": "N/A: 의존성이 없다(Python 3.9 이상)",
+  "test": [
+    "python3",
+    "-m",
+    "unittest",
+    "test_calc"
+  ]
+}
