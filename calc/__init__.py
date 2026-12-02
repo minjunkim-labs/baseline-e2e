@@ -3,4 +3,6 @@ def add(a, b):
 
 
 def average(values):
+    if not values:
+        raise ValueError("values is empty")
     return sum(values) / len(values)
