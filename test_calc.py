@@ -1,6 +1,6 @@
 import unittest
 
-from calc import add, double_dcloud
+from calc import add, double_dcloud, triple_ccloud
 
 
 class AddTest(unittest.TestCase):
@@ -13,6 +13,13 @@ class DoubleDcloudTest(unittest.TestCase):
         self.assertEqual(double_dcloud(3), 6)
         self.assertEqual(double_dcloud(-2), -4)
         self.assertEqual(double_dcloud(0), 0)
+
+
+class TripleCcloudTest(unittest.TestCase):
+    def test_triple_ccloud(self):
+        self.assertEqual(triple_ccloud(3), 9)
+        self.assertEqual(triple_ccloud(-2), -6)
+        self.assertEqual(triple_ccloud(0), 0)
 
 
 if __name__ == "__main__":
