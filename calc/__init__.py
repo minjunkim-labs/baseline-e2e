@@ -12,3 +12,7 @@ def triple_clocal(x):
 
 def triple_ccloud(x):
     return x * 3
+
+
+def quadruple_dproj(x):
+    return x * 4
