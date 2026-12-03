@@ -8,3 +8,7 @@ def double_dcloud(x):
 
 def triple_clocal(x):
     return x * 3
+
+
+def triple_ccloud(x):
+    return x * 3
