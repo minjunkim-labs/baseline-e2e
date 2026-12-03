@@ -6,5 +6,9 @@ def double_dcloud(x):
     return x * 2
 
 
+def triple_clocal(x):
+    return x * 3
+
+
 def triple_ccloud(x):
     return x * 3
