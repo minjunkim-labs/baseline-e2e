@@ -16,3 +16,7 @@ def triple_ccloud(x):
 
 def quadruple_dproj(x):
     return x * 4
+
+
+def quintuple_dlocal(x):
+    return x * 5
