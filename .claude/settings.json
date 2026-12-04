@@ -35,7 +35,9 @@
     ]
   },
   "permissions": {
-    "allow": [],
+    "allow": [
+      "Bash(echo e2e-ccloud281-ok)"
+    ],
     "ask": [],
     "deny": [
       "Read(**/.env*)",
