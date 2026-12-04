@@ -1,2 +1,22 @@
 def add(a, b):
     return a + b
+
+
+def double_dcloud(x):
+    return x * 2
+
+
+def triple_clocal(x):
+    return x * 3
+
+
+def triple_ccloud(x):
+    return x * 3
+
+
+def quadruple_dproj(x):
+    return x * 4
+
+
+def quintuple_dlocal(x):
+    return x * 5
