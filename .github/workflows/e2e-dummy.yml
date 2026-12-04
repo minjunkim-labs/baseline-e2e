@@ -1,0 +1,9 @@
+name: e2e dummy
+# 리뷰 앱 시험용. 병합하지 않는다.
+on: workflow_dispatch
+permissions: {}
+jobs:
+  noop:
+    runs-on: ubuntu-24.04
+    steps:
+      - run: echo noop
