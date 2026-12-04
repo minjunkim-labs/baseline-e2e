@@ -20,3 +20,7 @@ def quadruple_dproj(x):
 
 def quintuple_dlocal(x):
     return x * 5
+
+
+def sextuple_ccloud281(x):
+    return x * 6
