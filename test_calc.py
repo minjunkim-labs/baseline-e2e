@@ -1,6 +1,6 @@
 import unittest
 
-from calc import add, double_dcloud, triple_clocal, triple_ccloud, quadruple_dproj, quintuple_dlocal
+from calc import add, double_dcloud, triple_clocal, triple_ccloud, quadruple_dproj, quintuple_dlocal, sextuple_ccloud281
 
 
 class AddTest(unittest.TestCase):
@@ -41,6 +41,13 @@ class QuintupleDlocalTest(unittest.TestCase):
         self.assertEqual(quintuple_dlocal(3), 15)
         self.assertEqual(quintuple_dlocal(-2), -10)
         self.assertEqual(quintuple_dlocal(0), 0)
+
+
+class SextupleCcloud281Test(unittest.TestCase):
+    def test_sextuple_ccloud281(self):
+        self.assertEqual(sextuple_ccloud281(3), 18)
+        self.assertEqual(sextuple_ccloud281(-2), -12)
+        self.assertEqual(sextuple_ccloud281(0), 0)
 
 
 if __name__ == "__main__":
