@@ -50,6 +50,15 @@ class SextupleCcloud281Test(unittest.TestCase):
         self.assertEqual(sextuple_ccloud281(0), 0)
 
 
+class SeptupleCcloud282Test(unittest.TestCase):
+    def test_septuple_ccloud282(self):
+        from calc import septuple_ccloud282
+
+        self.assertEqual(septuple_ccloud282(3), 21)
+        self.assertEqual(septuple_ccloud282(-2), -14)
+        self.assertEqual(septuple_ccloud282(0), 0)
+
+
 class SeptupleClocal282Test(unittest.TestCase):
     def test_septuple_clocal282(self):
         self.assertEqual(septuple_clocal282(3), 21)
