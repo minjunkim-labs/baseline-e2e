@@ -1,6 +1,6 @@
 import unittest
 
-from calc import add, double_dcloud, triple_clocal, triple_ccloud, quadruple_dproj, quintuple_dlocal, sextuple_ccloud281, septuple_clocal282, octuple_dcloud282, nonuple_dproj282, decuple_cproj282
+from calc import add, double_dcloud, triple_clocal, triple_ccloud, quadruple_dproj, quintuple_dlocal, sextuple_ccloud281, septuple_clocal282, octuple_dcloud282, nonuple_dproj282, decuple_cproj282, undecuple_dlocal282
 
 
 class AddTest(unittest.TestCase):
@@ -85,6 +85,13 @@ class DecupleCproj282Test(unittest.TestCase):
         self.assertEqual(decuple_cproj282(3), 30)
         self.assertEqual(decuple_cproj282(-2), -20)
         self.assertEqual(decuple_cproj282(0), 0)
+
+
+class UndecupleDlocal282Test(unittest.TestCase):
+    def test_undecuple_dlocal282(self):
+        self.assertEqual(undecuple_dlocal282(3), 33)
+        self.assertEqual(undecuple_dlocal282(-2), -22)
+        self.assertEqual(undecuple_dlocal282(0), 0)
 
 
 if __name__ == "__main__":

@@ -44,3 +44,7 @@ def nonuple_dproj282(x):
 
 def decuple_cproj282(x):
     return x * 10
+
+
+def undecuple_dlocal282(x):
+    return x * 11
