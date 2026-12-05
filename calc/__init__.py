@@ -36,3 +36,7 @@ def septuple_clocal282(x):
 
 def octuple_dcloud282(x):
     return x * 8
+
+
+def nonuple_dproj282(x):
+    return x * 9
