@@ -1,6 +1,6 @@
 import unittest
 
-from calc import add, double_dcloud, triple_clocal, triple_ccloud, quadruple_dproj, quintuple_dlocal, sextuple_ccloud281, septuple_clocal282, octuple_dcloud282, nonuple_dproj282, decuple_cproj282, undecuple_dlocal282, clamp_gap283
+from calc import add, double_dcloud, triple_clocal, triple_ccloud, quadruple_dproj, quintuple_dlocal, sextuple_ccloud281, septuple_clocal282, octuple_dcloud282, nonuple_dproj282, decuple_cproj282, undecuple_dlocal282, clamp_gap283, duodecuple_dcloud284
 
 
 class AddTest(unittest.TestCase):
@@ -110,6 +110,13 @@ class ClampGap283Test(unittest.TestCase):
     def test_clamp_gap283_invalid_range(self):
         with self.assertRaises(ValueError):
             clamp_gap283(1, 3, 0)
+
+
+class DuodecupleDcloud284Test(unittest.TestCase):
+    def test_duodecuple_dcloud284(self):
+        self.assertEqual(duodecuple_dcloud284(3), 36)
+        self.assertEqual(duodecuple_dcloud284(-2), -24)
+        self.assertEqual(duodecuple_dcloud284(0), 0)
 
 
 if __name__ == "__main__":
