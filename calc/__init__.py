@@ -28,3 +28,7 @@ def sextuple_ccloud281(x):
 
 def septuple_ccloud282(x):
     return x * 7
+
+
+def septuple_clocal282(x):
+    return x * 7
