@@ -34,7 +34,7 @@
 ## 관찰
 
 - 조율 세션이 Issue #42에 단 댓글의 본문에 `-X DELETE` 글자가 들어 있어 `gh api *-X DELETE*` deny 규칙에 걸렸습니다. 문구를 바꿔 다시 달았습니다.
-- 하위 에이전트 넷이 heredoc과 git·gh를 한 줄로 묶은 명령에서 worktree 격리 검사에 거절됐습니다. 명령을 나눠 다시 실행했고 승인 질문은 없었습니다.
+- 구현 하위 에이전트 셋(T1, T2, T3)이 heredoc과 git·gh를 한 줄로 묶은 명령에서 worktree 격리 검사에 거절됐습니다. 명령을 나눠 다시 실행했고 승인 질문은 없었습니다.
 - CodeRabbit은 한도 초과로 리뷰하지 않았지만 `review-status`는 check 결과로 `CodeRabbit 통과`를 냈습니다.
 - 하위 에이전트의 worktree가 `.claude/worktrees/`에 남아 Stop 훅이 미추적 파일을 알렸습니다. 끝난 worktree를 지웠습니다.
 - T3 Issue #45는 PR이 병합 전이라 열어 둡니다.
