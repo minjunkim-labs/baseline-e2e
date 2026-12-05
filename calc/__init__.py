@@ -24,3 +24,7 @@ def quintuple_dlocal(x):
 
 def sextuple_ccloud281(x):
     return x * 6
+
+
+def octuple_dcloud282(x):
+    return x * 8
