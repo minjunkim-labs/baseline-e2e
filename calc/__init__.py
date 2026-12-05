@@ -40,3 +40,7 @@ def octuple_dcloud282(x):
 
 def nonuple_dproj282(x):
     return x * 9
+
+
+def decuple_cproj282(x):
+    return x * 10
