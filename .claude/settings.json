@@ -36,7 +36,8 @@
   },
   "permissions": {
     "allow": [
-      "Bash(echo e2e-ccloud281-ok)"
+      "Bash(echo e2e-ccloud281-ok)",
+      "Bash(echo e2e-clocal284-ok)"
     ],
     "ask": [],
     "deny": [
