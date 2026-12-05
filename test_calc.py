@@ -1,6 +1,6 @@
 import unittest
 
-from calc import add, double_dcloud, triple_clocal, triple_ccloud, quadruple_dproj, quintuple_dlocal, sextuple_ccloud281, septuple_clocal282, octuple_dcloud282, nonuple_dproj282, decuple_cproj282, undecuple_dlocal282
+from calc import add, double_dcloud, triple_clocal, triple_ccloud, quadruple_dproj, quintuple_dlocal, sextuple_ccloud281, septuple_clocal282, octuple_dcloud282, nonuple_dproj282, decuple_cproj282, undecuple_dlocal282, clamp_gap283
 
 
 class AddTest(unittest.TestCase):
@@ -92,6 +92,24 @@ class UndecupleDlocal282Test(unittest.TestCase):
         self.assertEqual(undecuple_dlocal282(3), 33)
         self.assertEqual(undecuple_dlocal282(-2), -22)
         self.assertEqual(undecuple_dlocal282(0), 0)
+
+
+class ClampGap283Test(unittest.TestCase):
+    def test_clamp_gap283(self):
+        self.assertEqual(clamp_gap283(2, 0, 3), 2)
+        self.assertEqual(clamp_gap283(-1, 0, 3), 0)
+        self.assertEqual(clamp_gap283(5, 0, 3), 3)
+
+    def test_clamp_gap283_boundary(self):
+        self.assertEqual(clamp_gap283(0, 0, 3), 0)
+        self.assertEqual(clamp_gap283(3, 0, 3), 3)
+        self.assertEqual(clamp_gap283(2, 2, 2), 2)
+        self.assertEqual(clamp_gap283(1, 2, 2), 2)
+        self.assertEqual(clamp_gap283(3, 2, 2), 2)
+
+    def test_clamp_gap283_invalid_range(self):
+        with self.assertRaises(ValueError):
+            clamp_gap283(1, 3, 0)
 
 
 if __name__ == "__main__":
