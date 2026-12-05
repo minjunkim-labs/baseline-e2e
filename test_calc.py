@@ -1,3 +1,4 @@
+import os
 import unittest
 
 from calc import add, double_dcloud, triple_clocal, triple_ccloud, quadruple_dproj, quintuple_dlocal, sextuple_ccloud281, septuple_clocal282, octuple_dcloud282, nonuple_dproj282, decuple_cproj282, undecuple_dlocal282, clamp_gap283
@@ -110,6 +111,16 @@ class ClampGap283Test(unittest.TestCase):
     def test_clamp_gap283_invalid_range(self):
         with self.assertRaises(ValueError):
             clamp_gap283(1, 3, 0)
+
+
+class T7284DequeueTest(unittest.TestCase):
+    def test_t7_284_dequeue_probe(self):
+        """t7-284 큐 이탈 시험용, 병합되면 안 된다. merge_group 이벤트에서만 일부러 실패한다."""
+        self.assertNotEqual(
+            os.environ.get("GITHUB_EVENT_NAME"),
+            "merge_group",
+            "t7-284 큐 이탈 시험용, 병합되면 안 된다",
+        )
 
 
 if __name__ == "__main__":
