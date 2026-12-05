@@ -100,6 +100,13 @@ class ClampGap283Test(unittest.TestCase):
         self.assertEqual(clamp_gap283(-1, 0, 3), 0)
         self.assertEqual(clamp_gap283(5, 0, 3), 3)
 
+    def test_clamp_gap283_boundary(self):
+        self.assertEqual(clamp_gap283(0, 0, 3), 0)
+        self.assertEqual(clamp_gap283(3, 0, 3), 3)
+        self.assertEqual(clamp_gap283(2, 2, 2), 2)
+        self.assertEqual(clamp_gap283(1, 2, 2), 2)
+        self.assertEqual(clamp_gap283(3, 2, 2), 2)
+
     def test_clamp_gap283_invalid_range(self):
         with self.assertRaises(ValueError):
             clamp_gap283(1, 3, 0)
