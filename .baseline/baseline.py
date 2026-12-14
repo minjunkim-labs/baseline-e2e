@@ -17,13 +17,14 @@ from pathlib import Path
 import re
 import shlex
 import shutil
+import stat
 import subprocess
 import sys
 import tempfile
 import time
 from urllib.parse import quote
 
-VERSION = "2.9.0"
+VERSION = "2.13.2"
 START, END = b"<!-- baseline:start -->\n", b"<!-- baseline:end -->\n"
 ENV_IGNORE = (".env", ".env.*", "!.env.example", "*.pem", "*.key", "*.p12")  # the v1 core gitignore had the same
 ENV_SAMPLES = (".env", ".env.local", "a.pem", "a.key", "a.p12")
@@ -63,16 +64,15 @@ OLD_ASK = (
 # lines at the top, seed_sha256 everything (written only when missing, never checked or upgraded).
 MANAGED = {
     ".gitattributes": {"prefix_sha256": "f01ccd20df59eeae0218ed8481f7f5674731d2f9ff22a8c0b7f0193359bc3f8b"},
-    "AGENTS.md": {"block_sha256": "c39c4b23a5a7294660ad92cc60063d48616234393924f4f21961021a79bc9fc9"},
+    "AGENTS.md": {"block_sha256": "59d6e4ff9e36f18b8d943edea71296dabe216397bc5292057a1cc3cdef46356e"},
     "CLAUDE.md": {"sha256": "336cc4fbf19beaada7ccf9986414fa91851a8d7a07dfb3ccbe800a69eed0ab49"},
-    "REVIEW.md": {"block_sha256": "e8b5ff6f2d5e6ef60d9a9163ee83aded14a5856217eca8eee3c839ef8ebd994b"},
-    ".github/pull_request_template.md": {"sha256": "0c168d073a08ad09b32eb77cc1f70b4b374d628cde0d83189f4a9199ab6ae7da"},
-    ".claude/hooks/allow_enqueue.py": {"sha256": "b3924b2642cedf0c69d9d47516baa1ac4465add6939beec83d499cce1201d0f0"},
+    "REVIEW.md": {"block_sha256": "3604385a7a3891473bfd660fe048327b6da7c754e0f71bd91338df4ff031348d"},
+    ".github/pull_request_template.md": {"sha256": "4412728e802ba79206836f74111ad2832fc6cbfddac4322375cf1cbd64eddca2"},
+    ".claude/hooks/allow_enqueue.py": {"sha256": "3ae75d0eed6fa26a512c1dc891a7d76120bd0bec86881fde3a13a6d8daa6aae4"},
     ".claude/hooks/check.py": {"sha256": "6b27ea25423c46e4cd0acd2510b7b4b1d0ee6ae6f38f8f4307a37ce6b1b3b758"},
-    ".claude/agents/comment-sicko.md": {"sha256": "0fb37221ab2a9159714d38f1528898e82b9758b5750f244bbe2e575bb593a1de"},
     "docs/agents/issue-tracker.md": {"seed_sha256": "6fdb3e9b00b7b0b115ecac3b1c00e3790f637f190abf598815368722c0a94692"},
-    "docs/agents/triage-labels.md": {"seed_sha256": "ae512af838c78b8750471c42cd2b20fa32319553e61d84c9a23d171b40ce14aa"},
-    "docs/agents/domain.md": {"seed_sha256": "593a7042218689f1d24df89df14eaf0a20e19e0d0a7d479a01947ac78f0784b9"},
+    "docs/agents/triage-labels.md": {"seed_sha256": "c628a76f84db7988ac9a98806cb3a8b8da690aa884b20da07a6f2dd3511dab05"},
+    "docs/agents/domain.md": {"seed_sha256": "0d1898179f817883b9956224333fb8dd5a519d6292875e95872e1c38de1233fc"},
     "docs/agents/LICENSE": {"sha256": "0e7ac423bf2c6e223b7c5b156f8cf72da49d748e56a1641402c31f22ad07dbb5"},
     ".claude/skills/architect/LICENSE": {"sha256": "bc957ca6bee02792566a1a028d105e02e247c6e77cf057061674273da77b200e"},
     ".claude/skills/architect/SKILL.md": {"sha256": "aea83d7aa109eb73402182701b14c289844663ad9c8f959fedbef2df66787ce0"},
@@ -90,6 +90,12 @@ MANAGED = {
     ".claude/skills/blast-radius/SKILL.md": {"sha256": "4248d03e22365207d2e5f90c9542720f80a88a6b42fd542ef88dde3cf9f9223f"},
     ".claude/skills/bro/LICENSE": {"sha256": "bc957ca6bee02792566a1a028d105e02e247c6e77cf057061674273da77b200e"},
     ".claude/skills/bro/SKILL.md": {"sha256": "aa329d0ceeeecb6822a7174ad76bb07a7826a3c52ceb6a588dec4138815084bb"},
+    ".claude/skills/chief-of-staff/LICENSE": {"sha256": "0e7ac423bf2c6e223b7c5b156f8cf72da49d748e56a1641402c31f22ad07dbb5"},
+    ".claude/skills/chief-of-staff/SKILL.md": {"sha256": "d13f3a542a4664f27bf14977811ee9dcd83fae03655b20720b3441850a2008a4"},
+    ".claude/skills/chief-of-staff/agents/openai.yaml": {"sha256": "c0f68ed9da6977adc97a791be3bb0830d301b2d27f9c635d92d6f325bffefb83"},
+    ".claude/skills/claude-handoff/LICENSE": {"sha256": "0e7ac423bf2c6e223b7c5b156f8cf72da49d748e56a1641402c31f22ad07dbb5"},
+    ".claude/skills/claude-handoff/SKILL.md": {"sha256": "79357a18425d66d4c24048bedf83dceb79d3bba356f38014950f764a7fab4026"},
+    ".claude/skills/claude-handoff/agents/openai.yaml": {"sha256": "2308a672978864633286fb9f0792b08657e501426b3f7883fc418d5d2eac5eb0"},
     ".claude/skills/code-review/LICENSE": {"sha256": "0e7ac423bf2c6e223b7c5b156f8cf72da49d748e56a1641402c31f22ad07dbb5"},
     ".claude/skills/code-review/SKILL.md": {"sha256": "9c921a8d88138a41401d8897ca1bb852088ab1b7b605cdd04edc13e3e8aab6dd"},
     ".claude/skills/code-review/agents/openai.yaml": {"sha256": "8229ca854e11dc8e6aef2131ee03f31fb1561cf905fab9ccc325180cf3331352"},
@@ -118,6 +124,10 @@ MANAGED = {
     ".claude/skills/domain-modeling/agents/openai.yaml": {"sha256": "f6bf2aa996c6e6f53fdd0708e18a0d16a56aed8322cca59fedbe3c0d2c75f06b"},
     ".claude/skills/figure-it-out/LICENSE": {"sha256": "bc957ca6bee02792566a1a028d105e02e247c6e77cf057061674273da77b200e"},
     ".claude/skills/figure-it-out/SKILL.md": {"sha256": "30693f2510b111128a6bae0d0ac35f97d972a30c0b84364dc87290b9fdc3b699"},
+    ".claude/skills/git-guardrails-claude-code/LICENSE": {"sha256": "0e7ac423bf2c6e223b7c5b156f8cf72da49d748e56a1641402c31f22ad07dbb5"},
+    ".claude/skills/git-guardrails-claude-code/SKILL.md": {"sha256": "69b291d655626a01602b998a1836fcb93c058ede68dfafddfd71e87f17074764"},
+    ".claude/skills/git-guardrails-claude-code/agents/openai.yaml": {"sha256": "d53cd783fc0ac208dec9a4c267989284384785aab6422dccdaed42f9e40243ec"},
+    ".claude/skills/git-guardrails-claude-code/scripts/block-dangerous-git.sh": {"sha256": "234922b83c0a1737ee7300806c21ac0f389b07aaeb65c2d71ccedafbc5e1ea4b"},
     ".claude/skills/grill-me/LICENSE": {"sha256": "0e7ac423bf2c6e223b7c5b156f8cf72da49d748e56a1641402c31f22ad07dbb5"},
     ".claude/skills/grill-me/SKILL.md": {"sha256": "caaf8b8de1684f96e26b28f3c29189db5c89cce4b73e1c93d86164f66ef88637"},
     ".claude/skills/grill-me/agents/openai.yaml": {"sha256": "c061e39c3e0f9d865fb1b97556d485704af2a8a58f4b8221a8917a5c2074a32b"},
@@ -150,14 +160,68 @@ MANAGED = {
     ".claude/skills/ketchup/SKILL.md": {"sha256": "f2923ffd14f6fc778f75a47aaed1f317fb5fd00b5701ca769d6446c74106dead"},
     ".claude/skills/ketchup-video/LICENSE": {"sha256": "bc957ca6bee02792566a1a028d105e02e247c6e77cf057061674273da77b200e"},
     ".claude/skills/ketchup-video/SKILL.md": {"sha256": "027aed9a01adf208aeac3a134f47d12f7c1e42d6fea03095aedc2bae58cdcfd1"},
+    ".claude/skills/loop-me/LICENSE": {"sha256": "0e7ac423bf2c6e223b7c5b156f8cf72da49d748e56a1641402c31f22ad07dbb5"},
+    ".claude/skills/loop-me/SKILL.md": {"sha256": "e44d1cc3e760fb86ac42964c2a5f1fcac511715db50fb375f3f7be814de1eaa7"},
+    ".claude/skills/loop-me/agents/openai.yaml": {"sha256": "b66fa10079957051be6a812f45e55b67ac394b71d5ba88349962b4c9205802c3"},
     ".claude/skills/maintain-formal-verification-skill/LICENSE": {"sha256": "bc957ca6bee02792566a1a028d105e02e247c6e77cf057061674273da77b200e"},
     ".claude/skills/maintain-formal-verification-skill/SKILL.md": {"sha256": "0c96f54293542d3818b68754562b338073958781a9684454611dca37592e2d2c"},
     ".claude/skills/maintain-verification-skill/LICENSE": {"sha256": "bc957ca6bee02792566a1a028d105e02e247c6e77cf057061674273da77b200e"},
     ".claude/skills/maintain-verification-skill/SKILL.md": {"sha256": "515c0eaa054b3f6be1b1fb06f2c2f173c80fddb58bbcac57576f89c479bc68e8"},
     ".claude/skills/make-bot-ui/LICENSE": {"sha256": "bc957ca6bee02792566a1a028d105e02e247c6e77cf057061674273da77b200e"},
     ".claude/skills/make-bot-ui/SKILL.md": {"sha256": "ad19d0bc6764287ec08c2521701974e7dac941f72e4d0fe81a24f4614494586f"},
+    ".claude/skills/migrate-to-shoehorn/LICENSE": {"sha256": "0e7ac423bf2c6e223b7c5b156f8cf72da49d748e56a1641402c31f22ad07dbb5"},
+    ".claude/skills/migrate-to-shoehorn/SKILL.md": {"sha256": "de4da4c11d924fac79c924b2ee3d2db4a5cb98386eb490a599119463d036ae72"},
+    ".claude/skills/migrate-to-shoehorn/agents/openai.yaml": {"sha256": "395c2db852e66a199f1cd07f7ed92d66cb6f0787460c5475926f1a5e778b699d"},
     ".claude/skills/no-comments/LICENSE": {"sha256": "bc957ca6bee02792566a1a028d105e02e247c6e77cf057061674273da77b200e"},
     ".claude/skills/no-comments/SKILL.md": {"sha256": "054a46f2662c725add02d9e0440d8dcb4351f3bd0afcf797acc22a501b527b54"},
+    ".claude/skills/no-prose/LICENSE": {"sha256": "bc957ca6bee02792566a1a028d105e02e247c6e77cf057061674273da77b200e"},
+    ".claude/skills/no-prose/SKILL.md": {"sha256": "95434ab1187858c5f8025a2186d8dbef1b0791d3ea184e246fc1e6b8bbb8d070"},
+    ".claude/skills/poteto-help/LICENSE": {"sha256": "bc957ca6bee02792566a1a028d105e02e247c6e77cf057061674273da77b200e"},
+    ".claude/skills/poteto-help/SKILL.md": {"sha256": "6fe8944414549949da1f4ae23935c7b238a24c54a35b77314ce30d1a40614412"},
+    ".claude/skills/poteto-help/references/prompting.md": {"sha256": "463f450c44a60afd001a2f69fdf8a5dea174351f339369b12ec3c41515e564d3"},
+    ".claude/skills/poteto-help/references/recipes.md": {"sha256": "2ae5ce6cfd8724a23a01e95863768aa30f2128564327a5abb688a336f31727ce"},
+    ".claude/skills/poteto-mode/LICENSE": {"sha256": "bc957ca6bee02792566a1a028d105e02e247c6e77cf057061674273da77b200e"},
+    ".claude/skills/poteto-mode/SKILL.md": {"sha256": "7aa026dc1fad7db0ea1ff39171e6b768ee99d03a7f46d0b9cd38973511251d81"},
+    ".claude/skills/poteto-mode/playbooks/authoring-a-skill.md": {"sha256": "f6a13a445c360b48d6cd72780ac01955f45b82826476efe0e67c7559329407aa"},
+    ".claude/skills/poteto-mode/playbooks/autonomous-run.md": {"sha256": "613c7b3079779ecfa27e1fb41a082711b5a1207e720b87f75c3aaa9b25aac480"},
+    ".claude/skills/poteto-mode/playbooks/autopilot-full.md": {"sha256": "2a8856b7e11590f6faba87c11520e0a20f46c78dbfdaac5eceab48ea308bf787"},
+    ".claude/skills/poteto-mode/playbooks/autopilot-stack.md": {"sha256": "3dc6961df12a74a917571c21de482b42939b728cb4879d1852c51fd9fbabd152"},
+    ".claude/skills/poteto-mode/playbooks/babysit.md": {"sha256": "06fed1fa997c8899d7365fb0f21c0177084fcb8d0561841d2eca753660f63a85"},
+    ".claude/skills/poteto-mode/playbooks/bug-fix.md": {"sha256": "eef68686ea0128d36979c39ce88f5cd5c248eb4e58f1ca3229692b9902961170"},
+    ".claude/skills/poteto-mode/playbooks/eval.md": {"sha256": "196940939bf05151705705e333ef73e12beabe8c362f4a4593aa69fe6705cb9f"},
+    ".claude/skills/poteto-mode/playbooks/feature.md": {"sha256": "beb7b527049eab12052deac8a32e6ee7f6cf26e7ebffb3c3f5d6cead1ec7df7e"},
+    ".claude/skills/poteto-mode/playbooks/hillclimb.md": {"sha256": "a1d71e026d648991646533539939641f33508d5a02340f5041482ddd58116216"},
+    ".claude/skills/poteto-mode/playbooks/investigation.md": {"sha256": "1009fdb6596a9c06cb93e224ec86bfb60226f2c603474c968a4f2c2983e96a69"},
+    ".claude/skills/poteto-mode/playbooks/multi-phase-plan.md": {"sha256": "98e0ed1acc5410fd23ed52cc399346c7c3f83f9f6f7068f8cc52d95ff84ab653"},
+    ".claude/skills/poteto-mode/playbooks/opening-a-pr.md": {"sha256": "a14cf04833cd6a3eb899fb8814759c937294d0faa3da1ef09d568f45002026b4"},
+    ".claude/skills/poteto-mode/playbooks/pause-safely.md": {"sha256": "77968cfe5f4a71a8cd33e0ae8ffcdbd88dd693a212c240457773e6c40c96c21d"},
+    ".claude/skills/poteto-mode/playbooks/perf-issue.md": {"sha256": "0eb3130e34798cdc0971eb1b3582856cb81023ccab0abeb64301458660be15a1"},
+    ".claude/skills/poteto-mode/playbooks/prototype.md": {"sha256": "7aa1f52c691c3d46d5afc527b23f90977fce869ce33573c73c81a4c7f0cde962"},
+    ".claude/skills/poteto-mode/playbooks/refactoring.md": {"sha256": "f11ff3c3ff0ea09d3ce2db0a3c11be3a3c11c279c04b83324723d0e0f984755b"},
+    ".claude/skills/poteto-mode/playbooks/runtime-forensics.md": {"sha256": "79634d9bbc1a6fef3fa5c852c1c723d525f7fab45568e9637121e4afc058405f"},
+    ".claude/skills/poteto-mode/playbooks/session-pickup.md": {"sha256": "15a6b61eeb89e2dd66ab8254f7c6807694a06eb103342983a7620f10c942ecf9"},
+    ".claude/skills/poteto-mode/playbooks/shipping.md": {"sha256": "486a6211859eeacfc9a85c7a9d2632b7dddecad189a6b2551212ef274ef1d85c"},
+    ".claude/skills/poteto-mode/playbooks/trace-forensics.md": {"sha256": "a2d5e20b544835755407b9bdd945e2b595d2e5f826b44c438cbadf92e7efd797"},
+    ".claude/skills/poteto-mode/playbooks/visual-parity.md": {"sha256": "950ca51999a6454c98eee6bcbc3d1bbe501a4e3a5d5439b6f6ddc378991b256c"},
+    ".claude/skills/poteto-mode/playbooks/worktree-cleanup.md": {"sha256": "2d4d3dcc9e4ddff4770c5f2a254c7915e6bbed968861cfa0c3c45bd04f99b3a5"},
+    ".claude/skills/poteto-mode/references/bugbot-triage.md": {"sha256": "b2d146c770d8d3593e1ef3d77b668039b8e1f78093ea1a86f1d45d7f99614309"},
+    ".claude/skills/poteto-mode/scripts/bootstrap.ts": {"sha256": "ccd2ed08fd9da9d0d942e5f2491cfc74bb92d8a08fa51755e0da1ac8de287361"},
+    ".claude/skills/poteto-mode/scripts/bun.lock": {"sha256": "667d9cf7222e9aae3fa42a4be383e657784216e9df115da02227fbc5ac7bbe46"},
+    ".claude/skills/poteto-mode/scripts/package.json": {"sha256": "0b7aa62edc524bf9d3f735b17f10ab7fea22797b80b7edc4a91620a570332d13"},
+    ".claude/skills/poteto-mode/scripts/watch-pr/cli.test.ts": {"sha256": "a35592b4c6da96caf8d47987e9cd503fab6c7774ab87d11a43f24b4b5df2a9d1"},
+    ".claude/skills/poteto-mode/scripts/watch-pr/cli.ts": {"sha256": "89c08863089181a232be782c4b2ed90a1552f44aeecb0dcb7aac2c623620e680"},
+    ".claude/skills/poteto-mode/scripts/watch-pr/fakes.test-helper.ts": {"sha256": "cf0c5ee61b4a73444c1b775cfb6c81a40d312e055dd21a1f5eae6276e54de13f"},
+    ".claude/skills/poteto-mode/scripts/watch-pr/github.test.ts": {"sha256": "9d9f644388f3516364d47f5eb96c1f977dd6f560bd6005b660d90d3b367cf4b9"},
+    ".claude/skills/poteto-mode/scripts/watch-pr/github.ts": {"sha256": "7ba193190d488c8ce0982c85234ebea026e9a595703e99a3c3df0fcd640ddd18"},
+    ".claude/skills/poteto-mode/scripts/watch-pr/policy.test.ts": {"sha256": "7ee38c20ed605f4a255f1f78e5a4be56b3563fcd8d3d65cfeea58d44c3f58d53"},
+    ".claude/skills/poteto-mode/scripts/watch-pr/policy.ts": {"sha256": "2d4823aeea788acab258ec60eb52e7b9e3a23a6649850af128d6ada5c33d7778"},
+    ".claude/skills/poteto-mode/scripts/watch-pr/render.ts": {"sha256": "2b709e86628d5b8fdb61f860e60ababc342b0626c67576305442cf548283a604"},
+    ".claude/skills/poteto-mode/scripts/watch-pr/tsconfig.json": {"sha256": "1ecccc72320b086c63ce3f73c959896fd747363e63553b3b1136296ea4069e45"},
+    ".claude/skills/poteto-mode/scripts/watch-pr/types.compile.ts": {"sha256": "621af4c9a664fbf699a9737efccdc248abb416df8819c9dc5f824beae2b9b1d6"},
+    ".claude/skills/poteto-mode/scripts/watch-pr/types.ts": {"sha256": "daa66c56220bae084c18cc6d3b0a2c66c0e72206d298e40973b44ee085ce16d2"},
+    ".claude/skills/poteto-mode/scripts/watch-pr/watch-pr": {"sha256": "d955603be6cc0e8b8ffcec722f635192b2261410b1f2929abea94480e47eb5d4"},
+    ".claude/skills/poteto-mode/scripts/worktree-audit.sh": {"sha256": "06be04b38346ded24ce761d373726f98cd9b9737f20ec98214e88b5f08f521b8"},
+    ".claude/skills/poteto-mode/worker.md": {"sha256": "d051060527ab1649fb1e69d1e7d416950264f9955c3de3635c0d63569f1b90d8"},
     ".claude/skills/pr/CREDITS.md": {"sha256": "a7a087127665d7298a72280ef6e19c41ad8404523712a788c8dc3ab414bc2497"},
     ".claude/skills/pr/LICENSE": {"sha256": "0e7ac423bf2c6e223b7c5b156f8cf72da49d748e56a1641402c31f22ad07dbb5"},
     ".claude/skills/pr/SKILL.md": {"sha256": "ab63f1cf78647389edcd386c9427c5dfca27ed2836930c24773ffee834c19bcd"},
@@ -227,6 +291,9 @@ MANAGED = {
     ".claude/skills/retro/LICENSE": {"sha256": "0e7ac423bf2c6e223b7c5b156f8cf72da49d748e56a1641402c31f22ad07dbb5"},
     ".claude/skills/retro/SKILL.md": {"sha256": "33fbc28568e3146f20fd908b12998bc0ab30aa4f4c87288199a40793efa94696"},
     ".claude/skills/retro/agents/openai.yaml": {"sha256": "cb6fb9d7e6b4be5975f41f6def1dd00a1255bad5d9b02696b124c924a8b8745c"},
+    ".claude/skills/scaffold-exercises/LICENSE": {"sha256": "0e7ac423bf2c6e223b7c5b156f8cf72da49d748e56a1641402c31f22ad07dbb5"},
+    ".claude/skills/scaffold-exercises/SKILL.md": {"sha256": "75f5c9d771606fb9762f16522efc954df11c324f87148d8ff069bce166257de9"},
+    ".claude/skills/scaffold-exercises/agents/openai.yaml": {"sha256": "525b33913340bea7947ad2de17f2a7c5fb94be543345fe80ae753b9a44ba601d"},
     ".claude/skills/setup-matt-pocock-skills/LICENSE": {"sha256": "0e7ac423bf2c6e223b7c5b156f8cf72da49d748e56a1641402c31f22ad07dbb5"},
     ".claude/skills/setup-matt-pocock-skills/SKILL.md": {"sha256": "b01e05bfe8c323171275c6ceec78b12f1bd4c62dfd26c2cfe8be806d3883f1ed"},
     ".claude/skills/setup-matt-pocock-skills/agents/openai.yaml": {"sha256": "9527de0110541c45712319025155aeab8dc7d77c6ed6e5e83271bab1851ab939"},
@@ -235,14 +302,520 @@ MANAGED = {
     ".claude/skills/setup-matt-pocock-skills/issue-tracker-gitlab.md": {"sha256": "947602d33a80f98f939fb990995b8f95a3459b114b919c4221d08bd75d7cffe0"},
     ".claude/skills/setup-matt-pocock-skills/issue-tracker-local.md": {"sha256": "7dcda20a2eb4bdc89b95d1143423c0691309921cadae3132e6424f371030506e"},
     ".claude/skills/setup-matt-pocock-skills/triage-labels.md": {"sha256": "ae512af838c78b8750471c42cd2b20fa32319553e61d84c9a23d171b40ce14aa"},
+    ".claude/skills/setup-pre-commit/LICENSE": {"sha256": "0e7ac423bf2c6e223b7c5b156f8cf72da49d748e56a1641402c31f22ad07dbb5"},
+    ".claude/skills/setup-pre-commit/SKILL.md": {"sha256": "c9819d7f1e3b198064edc1faa3154224ed67395e9f07f5d3cea4b67cf0a11a98"},
+    ".claude/skills/setup-pre-commit/agents/openai.yaml": {"sha256": "acf41db398c5c43afe504008bb7d615a97b6498b0f1f6c5b2395254c0bfb57d1"},
     ".claude/skills/setup-pstack/LICENSE": {"sha256": "bc957ca6bee02792566a1a028d105e02e247c6e77cf057061674273da77b200e"},
     ".claude/skills/setup-pstack/SKILL.md": {"sha256": "9347e6a17d41c92fd9d57e689c63d81defbd63df18dbcd5e9858ab03de5994ea"},
+    ".claude/skills/setup-ts-deep-modules/LICENSE": {"sha256": "0e7ac423bf2c6e223b7c5b156f8cf72da49d748e56a1641402c31f22ad07dbb5"},
+    ".claude/skills/setup-ts-deep-modules/SKILL.md": {"sha256": "29acca66ac99d4532e2a6f0370d8125d7cba1e87c9ac66573203c75189d3e6c7"},
+    ".claude/skills/setup-ts-deep-modules/agents/openai.yaml": {"sha256": "159f680217d50747702620c05fd65734a152185b3219a8ca5ee4630878a354fa"},
+    ".claude/skills/setup-ts-deep-modules/dependency-cruiser.config.cjs": {"sha256": "3c4973bec69f73b2117654abf9e666a7c28665b213be20e6d39869e29842428e"},
     ".claude/skills/sharpen/LICENSE": {"sha256": "bc957ca6bee02792566a1a028d105e02e247c6e77cf057061674273da77b200e"},
     ".claude/skills/sharpen/SKILL.md": {"sha256": "aac4f8e6a1ffd70e3763314db37d3c2eb0cfea08bc63e98907aca6dae0343031"},
     ".claude/skills/show-me-your-work/LICENSE": {"sha256": "bc957ca6bee02792566a1a028d105e02e247c6e77cf057061674273da77b200e"},
     ".claude/skills/show-me-your-work/SKILL.md": {"sha256": "ec29326ac20515f2941198205bec615320a55b21659692e19650530dbf217bde"},
     ".claude/skills/show-me-your-work/references/decision-log-template.tsv": {"sha256": "6779378006a2f5225e8c06deb84f1d913fb532041ebbb6e50d94600bfe3f4b76"},
     ".claude/skills/show-me-your-work/scripts/log.sh": {"sha256": "a65a4bc5fb7cdeadbdb7b7ff1ca4682f4d9c42420942b2977cd17b46c4ac338e"},
+    ".claude/skills/statechart/LICENSE": {"sha256": "bc957ca6bee02792566a1a028d105e02e247c6e77cf057061674273da77b200e"},
+    ".claude/skills/statechart/SKILL.md": {"sha256": "2797da48cd8378b4667fca315d535f21340872763934db950b120ebb578f9e47"},
+    ".claude/skills/statechart/references/render.md": {"sha256": "bc96fbf39d013fd8f580fba0a3a4edd49e939bf7e9c03f4f045cb6d13d897f84"},
+    ".claude/skills/statechart/scripts/backends/cfg.ts": {"sha256": "aea4d8766d214e7fa08f4881f1037319655e75eb56652e1b6d5d4f13a162e3e1"},
+    ".claude/skills/statechart/scripts/backends/mermaid.ts": {"sha256": "ce293d34ce3928d93329bd6d1a889d5722620008dae4339add79ef226c3f9b88"},
+    ".claude/skills/statechart/scripts/backends/plain-text.ts": {"sha256": "e2bedb855eb3806ec3fe7a7bfa49baa309fb4cf0da425b5fe1e0686268ce255a"},
+    ".claude/skills/statechart/scripts/backends/report.ts": {"sha256": "730b4048578ab0468e1581f16fec60b246e321161effb68e481efb373f0f2501"},
+    ".claude/skills/statechart/scripts/frontends/config.ts": {"sha256": "5eeab1e755f20a2c83b408c6503fdc9c6b10c971d8dedad3f912bd15f9763daf"},
+    ".claude/skills/statechart/scripts/frontends/dot.ts": {"sha256": "cd2e681ff58c759ddeaa17c2f3d4af1f0c3e71273566be555187b5d0e7767dac"},
+    ".claude/skills/statechart/scripts/frontends/marks.ts": {"sha256": "eb0120e61a4004a435c7b7c46916da9dc8b2fa8696ed0d3eb64dc953fed3ab11"},
+    ".claude/skills/statechart/scripts/frontends/messages.ts": {"sha256": "36bfc6fb3ffa86897661efb2aa67bd95b55a4da9a3e952831f6e0668826b4b92"},
+    ".claude/skills/statechart/scripts/frontends/spec.ts": {"sha256": "450cdfc8d0577a96818ca3697efebbbf70b530a4ba7e3eee03cf1ba8d3f1a0fd"},
+    ".claude/skills/statechart/scripts/frontends/trace.ts": {"sha256": "7d083cf89b81c41556fc3fd5f07019886e0f6783c632475e7181ac4b81887367"},
+    ".claude/skills/statechart/scripts/frontends/value.ts": {"sha256": "7c54be394b7a10f60591858a0f08fb1e8dc0941df1f38ede07fbe7719ff56da0"},
+    ".claude/skills/statechart/scripts/frontends/verdict.ts": {"sha256": "0d0a9d6b6d6da5a7c48851b86d9d041f22982404dda6288795a1715138d7008b"},
+    ".claude/skills/statechart/scripts/frontends/view.ts": {"sha256": "2c0af8939321c5aaed4b6ecac8ce6a98d0e6774d8bd15d4b02fe4f406b8c9620"},
+    ".claude/skills/statechart/scripts/ir.ts": {"sha256": "5602beca4e4ac08421cfa07e4da989f0e75439f1d136cc923226909e771dc7ff"},
+    ".claude/skills/statechart/scripts/janitor.ts": {"sha256": "defac41e4cbfca3044c5078c544a0667f857a610c500c5ec96cb3bfaeec7120b"},
+    ".claude/skills/statechart/scripts/kill.ts": {"sha256": "058df69d1184029e55d7e81b4fd37a6dc8557c9208979fb7032482d5ab0db448"},
+    ".claude/skills/statechart/scripts/lean/Extract.lean": {"sha256": "61facbc8670af16694ce8ebdf46d1952f2cc17ccb21fcbdda7bb913f638a973e"},
+    ".claude/skills/statechart/scripts/lean/backends/lemma-chart.ts": {"sha256": "c90c125007747336a47c49c5c07fdbb414fd77773d7f58f1d526fd92a05472e4"},
+    ".claude/skills/statechart/scripts/lean/backends/mermaid.ts": {"sha256": "d199fc34b2d7fe880ccccdfb19c2a27808d9cbbaf9300b5ae84034f369d70e7d"},
+    ".claude/skills/statechart/scripts/lean/backends/proof-chart.ts": {"sha256": "e6655614a47d6319579588899daa59ebb45806721e0d04504b26e12d276de9f3"},
+    ".claude/skills/statechart/scripts/lean/backends/report.ts": {"sha256": "794fc1df2b7321d6d8f3c3e3879f84b50c29fffbdc7018c91a611d7508fa05c2"},
+    ".claude/skills/statechart/scripts/lean/frontends/facts.ts": {"sha256": "cbeff21342242e5ed0f714e5c3c930ca3dcf40513bdf89bd1b0fa9f5eb505759"},
+    ".claude/skills/statechart/scripts/lean/frontends/view.ts": {"sha256": "deaaf238594b757b95ecf1632411b4b61bf6a34e78421535e839a9fe718e8260"},
+    ".claude/skills/statechart/scripts/lean/ir.ts": {"sha256": "98cd1b1ee803e6ff91610e630dd371330571664ae2053c64cf932b6dd84a0503"},
+    ".claude/skills/statechart/scripts/lean/passes/attribute.ts": {"sha256": "dbe3315db2d3dcb32998dbed0cfeec6bc5360b55dbc3e4fee4c5f12e079176ab"},
+    ".claude/skills/statechart/scripts/lean/passes/blocks.ts": {"sha256": "109a3e45ee6f27f986e55ac327a47939615c67b55f8ee4ff9ab7850b58ebfe99"},
+    ".claude/skills/statechart/scripts/lean/passes/budget.ts": {"sha256": "49869391e08720abb1e75e5dc8ebf1fe83ed83f80d8810d8b6628d10f27cfae9"},
+    ".claude/skills/statechart/scripts/lean/passes/check.ts": {"sha256": "89cae883e2e5592abfff145ad1286c12953d7a5476eb68da747c7fc4d7fc0ace"},
+    ".claude/skills/statechart/scripts/lean/passes/contract.ts": {"sha256": "f5ff285e501409e3e7f9b2e36d6ff275e2e2bc2b9f856a9367adf684e0c27911"},
+    ".claude/skills/statechart/scripts/lean/passes/fold.ts": {"sha256": "02ad1e9839a7b8cd531311ff4354a63b47537682d9ab142aa010bcc4579ca907"},
+    ".claude/skills/statechart/scripts/lean/passes/inline.ts": {"sha256": "bbf380d3d6808c8cb728c4f42cfbd8418514903f656916d8ad7a2f01d53d6ba0"},
+    ".claude/skills/statechart/scripts/lean/passes/mark.ts": {"sha256": "4516f74b77b0881d1c835daa1d963d8524d270e38c00da0741479d9b0e991a45"},
+    ".claude/skills/statechart/scripts/lean/passes/reduce.ts": {"sha256": "ad0c7405e9362ddc32d609fcefbc290270046bcf693f022ab9e419221de16151"},
+    ".claude/skills/statechart/scripts/lean/passes/trust.ts": {"sha256": "ca1796c6b94d6ab25025d0b27ea4944973ec24ad4a594fb80a20e507097d848c"},
+    ".claude/skills/statechart/scripts/lean/passes/view-lemmas.ts": {"sha256": "c119f8fcc76dfcf8e0fae348abd44772dd37fdbab710d86725b6eec9a49310f8"},
+    ".claude/skills/statechart/scripts/lean/pipeline.ts": {"sha256": "d52436adf46a06c01d14e587a5ef1b2067647927415f82726fb4e6ad44791a2e"},
+    ".claude/skills/statechart/scripts/lean/run.ts": {"sha256": "ae42db5267daf109f64c73908bcec379908582862091a34273324303cf148257"},
+    ".claude/skills/statechart/scripts/lean/toolchain.ts": {"sha256": "765eb8738cd597b8b07618d121677e96729ccfdb7b9b8e182f0caacfc9add65d"},
+    ".claude/skills/statechart/scripts/package.json": {"sha256": "2c36842f391275b0f343a38947560adee155fab4a744eacef1e595e9f07c4e3d"},
+    ".claude/skills/statechart/scripts/passes/annotate.ts": {"sha256": "dc8eeee09c3a9a0c060f32fb1d554e01bd80e5265751cdeb041ef3e19561b92a"},
+    ".claude/skills/statechart/scripts/passes/label.ts": {"sha256": "b5ef402369c5e7846be1fd39165e95cbfe715fc36eb9331a0401b26523c539c9"},
+    ".claude/skills/statechart/scripts/passes/lift.ts": {"sha256": "8977dddc6c93bb2e3914d5b50760eb66876107ba51e2b8cf9e18611b4c40c89c"},
+    ".claude/skills/statechart/scripts/passes/loop-check.ts": {"sha256": "07d459385849aa35834040bf34e279c39baba68244ec9da17c57703a6ee8e2d4"},
+    ".claude/skills/statechart/scripts/passes/paths.ts": {"sha256": "9af1066b007ef86cb05c5e278eef09f090f1e46eb91d356e5146edbd4fee4ec7"},
+    ".claude/skills/statechart/scripts/passes/reach.ts": {"sha256": "b52b38f926814937b733221b40bd31075a69a2fb91ecbce2164752a8684bc5d6"},
+    ".claude/skills/statechart/scripts/passes/region-check.ts": {"sha256": "8a6e0618740a14bb7048f6563b4324958177f4685d4d6d90364cc6245b1498b4"},
+    ".claude/skills/statechart/scripts/passes/regions.ts": {"sha256": "d740ebfdbb5ec7b4984412a635a596b43af7a77b8bcb49a1463c8afa75299f72"},
+    ".claude/skills/statechart/scripts/pipeline.ts": {"sha256": "8aa8d9295ab6762f7f2ffae91a0aee98b1a1314747c875edba4598fdab8ed543"},
+    ".claude/skills/statechart/scripts/run.ts": {"sha256": "fb6ec4a1835a15e6e72df28bb932b8df5a4c04c5de6f9c270fd63ff5cd148dc7"},
+    ".claude/skills/statechart/scripts/statechart": {"sha256": "aeffb7077850fd4c225e3d18049ca6ed7b988cf48e88cd8463526a7feaa74d13"},
+    ".claude/skills/statechart/scripts/statechart.ts": {"sha256": "52c00116bfb1a956882f00923c14c88c560a0fb6989953da746447cae25649a6"},
+    ".claude/skills/statechart/scripts/test/ConfigOracle.java": {"sha256": "4f3367314f0fc34e39777d40dd31f96451985b77834fd0e925716aa3b169a021"},
+    ".claude/skills/statechart/scripts/test/chart.test.ts": {"sha256": "e5c4bb0dcb9bcb570066d427ee768b2eb01aea87aa3bd9136c8e92459f513ae4"},
+    ".claude/skills/statechart/scripts/test/charts/Braces.mmd": {"sha256": "dad412ccff506f4ace1b40617bcc2f103ad0372ddc0135ab26535fc488fef8d3"},
+    ".claude/skills/statechart/scripts/test/charts/Escapes.mmd": {"sha256": "211adde39edbb349e2d8acc2f95762bfb7da1fb030e5dc815a8982775e1cd372"},
+    ".claude/skills/statechart/scripts/test/charts/Phases.mmd": {"sha256": "bf6062f6a0ee7b8d487882a1810d17951606fd536b2ee370aecc3d3914da0339"},
+    ".claude/skills/statechart/scripts/test/cli.test.ts": {"sha256": "7201a0eece44078a27f85880e2118c69bbfa072fbb9770af1db64442f03970a7"},
+    ".claude/skills/statechart/scripts/test/config-fuzz.test.ts": {"sha256": "a258744d47529418d32de0fd47aa2d013298581b73064f7ba4d628e4d5471321"},
+    ".claude/skills/statechart/scripts/test/corpus/Counter/ChartRun.out": {"sha256": "05cf40936af6590878a1bbe8290b9fdebe7d33503331105be352b1901584200e"},
+    ".claude/skills/statechart/scripts/test/corpus/Counter/Counter.cfg": {"sha256": "ee4c110b174a3bd2cc54226420ba2c979682be57c7964273b8a30d6395dc2c3f"},
+    ".claude/skills/statechart/scripts/test/corpus/Counter/Counter.tla": {"sha256": "a277dd9ba29b50b21d87d5ebbbaff3ed87949e427ce563ddb37ede7ba728da05"},
+    ".claude/skills/statechart/scripts/test/corpus/Counter/chart.mmd": {"sha256": "bcdc46dccfa6172fa9e36c3236fb1cb9221d0648534499d5fe0c51ebd13d22b0"},
+    ".claude/skills/statechart/scripts/test/corpus/Counter/graph.dot": {"sha256": "4c12b6f39274a6227df5837a066430cc2ce5b928d0c8cf63269bd428367c7026"},
+    ".claude/skills/statechart/scripts/test/corpus/Counter/report.md": {"sha256": "e52a2affff3ca2d85c6ee87a4543ca99024fa0db8a3d48070a6752520121a413"},
+    ".claude/skills/statechart/scripts/test/corpus/Counter/sany.out": {"sha256": "9041a7726d3e497fb10c5d67293d76f3318d448ce08c371a90454c43c65722c1"},
+    ".claude/skills/statechart/scripts/test/corpus/Counter/verdict-1.out": {"sha256": "ce981c26c48bba282ebc9794a473575f3981909c4ec47bd9df9327316eae71e4"},
+    ".claude/skills/statechart/scripts/test/corpus/CounterAction/ChartRun.out": {"sha256": "ea9ceacfd5ea703bf19893d82f7e790f3b39441b3588c7248286710cf472495d"},
+    ".claude/skills/statechart/scripts/test/corpus/CounterAction/CounterAction.cfg": {"sha256": "4666d0659cf69047aa41e64a48f307cff103a6b0815d85ead5bd4c0386a0f5b7"},
+    ".claude/skills/statechart/scripts/test/corpus/CounterAction/CounterAction.tla": {"sha256": "895ed84802b88a6deb9653e7baf36b1eb67b848592c91d168d84db03b73c74f5"},
+    ".claude/skills/statechart/scripts/test/corpus/CounterAction/chart.mmd": {"sha256": "d35190a320e1b9e5cb35ae583b8367d2d10bf4cc17b1f7e94e4edf0613d01730"},
+    ".claude/skills/statechart/scripts/test/corpus/CounterAction/graph.dot": {"sha256": "906fdbce95c4d0628441a231d9d9124d506d34f95ba08f653f3db084d13c5c1d"},
+    ".claude/skills/statechart/scripts/test/corpus/CounterAction/report.md": {"sha256": "36d49034aab3b675026e717c876ad5da5f74468338295b399da3fd4c3b0e8d6a"},
+    ".claude/skills/statechart/scripts/test/corpus/CounterAction/sany.out": {"sha256": "e529b1c17203bbc05da9d74a48adb9ac4f06cff3f33df94ba215daa8b315dc9a"},
+    ".claude/skills/statechart/scripts/test/corpus/CounterAction/verdict-1.exit": {"sha256": "a1fb50e6c86fae1679ef3351296fd6713411a08cf8dd1790a4fd05fae8688164"},
+    ".claude/skills/statechart/scripts/test/corpus/CounterAction/verdict-1.out": {"sha256": "a5e7c90e12c0f9b3b7420db90c06a8277369a4757c7b20ece83689ac577129ce"},
+    ".claude/skills/statechart/scripts/test/corpus/CounterAction/verdict-2.exit": {"sha256": "a1fb50e6c86fae1679ef3351296fd6713411a08cf8dd1790a4fd05fae8688164"},
+    ".claude/skills/statechart/scripts/test/corpus/CounterAction/verdict-2.out": {"sha256": "ad46743f4fbbd0557be8cdbec10e127bd90e3fd9c88c50f3338f95118d9d5b49"},
+    ".claude/skills/statechart/scripts/test/corpus/CounterAction/verdict-3.out": {"sha256": "9b6d49a17a5371709ee942785acf8c8742fdddaed7723d1cb3ade58686732301"},
+    ".claude/skills/statechart/scripts/test/corpus/CounterDeadlock/ChartRun.out": {"sha256": "c3ac24eafc6f680c59b976e6ddd4ec6272623e1a3641fe43707abbf208c9d9d3"},
+    ".claude/skills/statechart/scripts/test/corpus/CounterDeadlock/CounterDeadlock.cfg": {"sha256": "394991fa4d162ed8ea74e6e5b5473af8c246ec3db12da3737fce046c41e78692"},
+    ".claude/skills/statechart/scripts/test/corpus/CounterDeadlock/CounterDeadlock.tla": {"sha256": "d6af2fc22ab5fbe8d64ae6202187ce807e53189a43eef1af860db55db933b132"},
+    ".claude/skills/statechart/scripts/test/corpus/CounterDeadlock/chart.mmd": {"sha256": "928b930e2d28f94e083183cc064f1dde292a5f65fcc0dfec013b04c234e6254b"},
+    ".claude/skills/statechart/scripts/test/corpus/CounterDeadlock/graph.dot": {"sha256": "4c12b6f39274a6227df5837a066430cc2ce5b928d0c8cf63269bd428367c7026"},
+    ".claude/skills/statechart/scripts/test/corpus/CounterDeadlock/report.md": {"sha256": "b4e4365f95f4b34abea8ffb1fde1bd39b8e8eb6f30e839d75332c6c834460c25"},
+    ".claude/skills/statechart/scripts/test/corpus/CounterDeadlock/sany.out": {"sha256": "7a8d40cbae42b10eaea8e6dc42f28ce31892e22c77d521e2cb8d8a6d3d0f0c33"},
+    ".claude/skills/statechart/scripts/test/corpus/CounterDeadlock/verdict-1.exit": {"sha256": "a1fb50e6c86fae1679ef3351296fd6713411a08cf8dd1790a4fd05fae8688164"},
+    ".claude/skills/statechart/scripts/test/corpus/CounterDeadlock/verdict-1.out": {"sha256": "ae615936a1dde25fd76c7cd7a98891c2e8e8a363ea3457bf8e51b9412f0b050b"},
+    ".claude/skills/statechart/scripts/test/corpus/CounterDeadlock/verdict-2.exit": {"sha256": "25d4f2a86deb5e2574bb3210b67bb24fcc4afb19f93a7b65a057daa874a9d18e"},
+    ".claude/skills/statechart/scripts/test/corpus/CounterDeadlock/verdict-2.out": {"sha256": "94f71505e927d30483f539ca838f6661df4488332075f1dfec5eabe188f3f855"},
+    ".claude/skills/statechart/scripts/test/corpus/CounterFan/ChartRun.out": {"sha256": "819af259403aab9b4eb407b8a6f04e088d9a428d8fbf6fa871c2380d44de8d21"},
+    ".claude/skills/statechart/scripts/test/corpus/CounterFan/CounterFan.cfg": {"sha256": "e2de6875a48efd06a1db4aae4d7cc5b86ff9a0b4698074049c7ee52bfb49d3f7"},
+    ".claude/skills/statechart/scripts/test/corpus/CounterFan/CounterFan.tla": {"sha256": "1fddc670bda9ad7a900d29891aca1329a9e9f932d353ea944379f6f45bc50a5e"},
+    ".claude/skills/statechart/scripts/test/corpus/CounterFan/chart.mmd": {"sha256": "2f59dcc1236cc70d4e6609139237e07b7e6645f63129b8722ef6e1d44030b0fd"},
+    ".claude/skills/statechart/scripts/test/corpus/CounterFan/graph.dot": {"sha256": "ee3e20bd9b56b5dc2cc21b653719a588c9dbe08855e0493c262e3c673cea2805"},
+    ".claude/skills/statechart/scripts/test/corpus/CounterFan/report.md": {"sha256": "016771561b9b5b0a45c0d8c805723a6b8bc39396281dba6d4f6c7b3f1e151612"},
+    ".claude/skills/statechart/scripts/test/corpus/CounterFan/sany.out": {"sha256": "5a58a05867b5cb952d4b1de562190e85b8dc1485a7201385e622a2af27519c96"},
+    ".claude/skills/statechart/scripts/test/corpus/CounterFan/verdict-1.exit": {"sha256": "a1fb50e6c86fae1679ef3351296fd6713411a08cf8dd1790a4fd05fae8688164"},
+    ".claude/skills/statechart/scripts/test/corpus/CounterFan/verdict-1.out": {"sha256": "546e81530ae614ae7264ae857b00e677cb01211a0194cd88583b0d80794fc260"},
+    ".claude/skills/statechart/scripts/test/corpus/CounterFan/verdict-2.out": {"sha256": "8e6dc10d24a0ac3ddb86afd8674310c44a8d20488d38346dc8ee896807fc3320"},
+    ".claude/skills/statechart/scripts/test/corpus/CounterGuard/ChartRun.exit": {"sha256": "84b9bb077be0d8a29d0d01ef350d718b77c2ec5f40c3ab90502b1b4b5016c550"},
+    ".claude/skills/statechart/scripts/test/corpus/CounterGuard/ChartRun.out": {"sha256": "78a0d2a62cbb70c1f182a994f1661db2596115b5e53210a2f0125b1390129c29"},
+    ".claude/skills/statechart/scripts/test/corpus/CounterGuard/CounterGuard.cfg": {"sha256": "3239ec0757c48dfbf02f914005fd2c9d114e9f2989d42e15184df887e322a301"},
+    ".claude/skills/statechart/scripts/test/corpus/CounterGuard/CounterGuard.tla": {"sha256": "c2d7ed7d7bd4b317764d590dbd9bb6cbe7819500c7e6707787fe3065460c99a7"},
+    ".claude/skills/statechart/scripts/test/corpus/CounterGuard/chart.mmd": {"sha256": "8baa9330755dd4217aadd731b77fde833f747d09998944ada660b2708cc7d313"},
+    ".claude/skills/statechart/scripts/test/corpus/CounterGuard/graph.dot": {"sha256": "7b0b58221d3980d6d64cb979c22523fbfe5796e465bae79e6d19fdd9c607e547"},
+    ".claude/skills/statechart/scripts/test/corpus/CounterGuard/report.md": {"sha256": "454b4672f07c18e52827e9906fea37c6e701c5d87eea7ca3675163375c02b64f"},
+    ".claude/skills/statechart/scripts/test/corpus/CounterGuard/sany.out": {"sha256": "8d331316b1be40a834e166268f8abe94f884bfcfe35135b6492eacb1ee825788"},
+    ".claude/skills/statechart/scripts/test/corpus/CounterGuard/verdict-1.exit": {"sha256": "a1fb50e6c86fae1679ef3351296fd6713411a08cf8dd1790a4fd05fae8688164"},
+    ".claude/skills/statechart/scripts/test/corpus/CounterGuard/verdict-1.out": {"sha256": "580ce25bf18afc8bd1b9df54f4053b719acce5ca10c2794475a8fba249417eb6"},
+    ".claude/skills/statechart/scripts/test/corpus/CounterGuard/verdict-2.exit": {"sha256": "84b9bb077be0d8a29d0d01ef350d718b77c2ec5f40c3ab90502b1b4b5016c550"},
+    ".claude/skills/statechart/scripts/test/corpus/CounterGuard/verdict-2.out": {"sha256": "3828a6b606057844dedf464e94374092293787b0f4be8b9950931de7d70946da"},
+    ".claude/skills/statechart/scripts/test/corpus/CounterInitPast/ChartRun.out": {"sha256": "9323d9f012374d2392fd4f7fbe655e1ed6fce04160270c11ceada536c51ce677"},
+    ".claude/skills/statechart/scripts/test/corpus/CounterInitPast/CounterInitPast.cfg": {"sha256": "f42b6456243b9a8f39599597bb630b68b02b0e66683e96896cb06d2b81af94d9"},
+    ".claude/skills/statechart/scripts/test/corpus/CounterInitPast/CounterInitPast.tla": {"sha256": "745a6e54d0b9c285d797481a09d4a531004f46b04fb5ef0b7c35194fa4d6a137"},
+    ".claude/skills/statechart/scripts/test/corpus/CounterInitPast/chart.mmd": {"sha256": "28797d6572aa78a9f49f04a3247b62a7047e660af586d8717877164f3bda73e2"},
+    ".claude/skills/statechart/scripts/test/corpus/CounterInitPast/graph.dot": {"sha256": "372ed91b09c1602514668fe24101315737f060e607fb959af0b55dde9efc4ed1"},
+    ".claude/skills/statechart/scripts/test/corpus/CounterInitPast/report.md": {"sha256": "757128a547d5de236c96e47780e5ce8852d1b5873912f31fd4a964222b986295"},
+    ".claude/skills/statechart/scripts/test/corpus/CounterInitPast/sany.out": {"sha256": "74535350e20489c088c310d49ac2abab35c0bd3dcd7b9a500b351846da01f62f"},
+    ".claude/skills/statechart/scripts/test/corpus/CounterInitPast/verdict-1.exit": {"sha256": "a1fb50e6c86fae1679ef3351296fd6713411a08cf8dd1790a4fd05fae8688164"},
+    ".claude/skills/statechart/scripts/test/corpus/CounterInitPast/verdict-1.out": {"sha256": "a10d803555dbc95cdeae0850097f60e04ed20e467760270c8c58400b0629b6d8"},
+    ".claude/skills/statechart/scripts/test/corpus/CounterInitPast/verdict-2.out": {"sha256": "9133f74a060cd7b2ff3364ca90bbcec4596c6fee035468e49e0ad1209260899c"},
+    ".claude/skills/statechart/scripts/test/corpus/CounterInitPastHolds/ChartRun.out": {"sha256": "a1bf4035560dba1b655bb1577caf63df9f3dd9444380e42c9cffc721c1f6e019"},
+    ".claude/skills/statechart/scripts/test/corpus/CounterInitPastHolds/CounterInitPastHolds.cfg": {"sha256": "b1ca71d25dbb08c93b0ebaf628eb536ef6c98e3e599d8146e0a0c43f5eeb800d"},
+    ".claude/skills/statechart/scripts/test/corpus/CounterInitPastHolds/CounterInitPastHolds.tla": {"sha256": "97bafdcba8976d26069b89c31a549d3d7d992cf9cde10d654133d55f2ce604e7"},
+    ".claude/skills/statechart/scripts/test/corpus/CounterInitPastHolds/chart.mmd": {"sha256": "f74c6486f80c1e9820a901a730eecb3d6f9aa88076f704b87a60bb02b8b24d01"},
+    ".claude/skills/statechart/scripts/test/corpus/CounterInitPastHolds/graph.dot": {"sha256": "372ed91b09c1602514668fe24101315737f060e607fb959af0b55dde9efc4ed1"},
+    ".claude/skills/statechart/scripts/test/corpus/CounterInitPastHolds/report.md": {"sha256": "60a12f6918ea21e77def19b66ff94ff47ce834f7ddbfef4c246570d02a0c6e78"},
+    ".claude/skills/statechart/scripts/test/corpus/CounterInitPastHolds/sany.out": {"sha256": "91f7850c1fe9fd4507f457dea2a047abd4013182f56cda2e7aa587b7b4edaf77"},
+    ".claude/skills/statechart/scripts/test/corpus/CounterInitPastHolds/verdict-1.out": {"sha256": "ff6df0e311060e629b11d3f5939ef4e9efb23beafb3d8db9facca963a3a86acd"},
+    ".claude/skills/statechart/scripts/test/corpus/CounterInstance/ChartRun.out": {"sha256": "12e78945b0e37f41b86705b53c09c044a06427265e23613908052a0c7661c5f6"},
+    ".claude/skills/statechart/scripts/test/corpus/CounterInstance/CounterInstance.cfg": {"sha256": "f0d016dfb57a8661eac65d738ca9b797242c486e4fe5a0d7379e9424c7de3cc8"},
+    ".claude/skills/statechart/scripts/test/corpus/CounterInstance/CounterInstance.tla": {"sha256": "cbee0c802f8984ef74bb2d85e7d75635522755540e0175c51ba1cb0a099a9345"},
+    ".claude/skills/statechart/scripts/test/corpus/CounterInstance/CounterSteps.tla": {"sha256": "ec27748a316d01d7384a402166ff3fe36c7364511fd1681797832f2a1777e8ac"},
+    ".claude/skills/statechart/scripts/test/corpus/CounterInstance/chart.mmd": {"sha256": "649d905eb59e1a2972e56396f4aeaff6cafb40c6733c55b5829d36cb4986eb8e"},
+    ".claude/skills/statechart/scripts/test/corpus/CounterInstance/graph.dot": {"sha256": "ca06f91bdafb423be1fac388ab5b90d8f78ff96148c2120a61e085f0dc4c108b"},
+    ".claude/skills/statechart/scripts/test/corpus/CounterInstance/report.md": {"sha256": "2d6a8b73b1a6f4003bd5c3c669191ab08d04cb03fe441fad8f892b4e8d581569"},
+    ".claude/skills/statechart/scripts/test/corpus/CounterInstance/sany.out": {"sha256": "5b8a514e26f02cf174138ba433a2a3d792c1822011e2c69907ef18f2ba5a27d8"},
+    ".claude/skills/statechart/scripts/test/corpus/CounterInstance/verdict-1.exit": {"sha256": "1a252402972f6057fa53cc172b52b9ffca698e18311facd0f3b06ecaaef79e17"},
+    ".claude/skills/statechart/scripts/test/corpus/CounterInstance/verdict-1.out": {"sha256": "79dd3301ed8763da38d13e871e333e1f739ef985b43d586f70c7e45c93a7157f"},
+    ".claude/skills/statechart/scripts/test/corpus/CounterJump/ChartRun.out": {"sha256": "e5a45da16ae7638b1bf30fd72cb482ed4b97183262ee130a73337a2fa4f28a0d"},
+    ".claude/skills/statechart/scripts/test/corpus/CounterJump/CounterJump.cfg": {"sha256": "a94be2a46d740142d19cf03c288547c03cb0fa7d8ab9590a78eb0de7b99ba235"},
+    ".claude/skills/statechart/scripts/test/corpus/CounterJump/CounterJump.tla": {"sha256": "62e09e72adfdc0bda81d4e4d26c3c8c56641589258b6308d4c3c0e62c882f035"},
+    ".claude/skills/statechart/scripts/test/corpus/CounterJump/chart.mmd": {"sha256": "b9829b90a85d056c88c8742e17caf5058941048dc411a48524115481a29be92f"},
+    ".claude/skills/statechart/scripts/test/corpus/CounterJump/graph.dot": {"sha256": "f829d5cb1d9027aed499564e5574c8955d91a9b3decb32179000de757c9817a1"},
+    ".claude/skills/statechart/scripts/test/corpus/CounterJump/report.md": {"sha256": "b459f42807ac3dc2d0ac0f26aa13b549525e0b946871e787ca07e58f6c8ade98"},
+    ".claude/skills/statechart/scripts/test/corpus/CounterJump/sany.out": {"sha256": "68b6e92c3232530a43b49e8292eb0a6e2e8e2c8e04a7e0932e59e7d38f8d4527"},
+    ".claude/skills/statechart/scripts/test/corpus/CounterJump/verdict-1.exit": {"sha256": "a1fb50e6c86fae1679ef3351296fd6713411a08cf8dd1790a4fd05fae8688164"},
+    ".claude/skills/statechart/scripts/test/corpus/CounterJump/verdict-1.out": {"sha256": "9ceb7d389d7cd13f894db85dc00f0b1f0aaccfe7931804202ad6ab770e284461"},
+    ".claude/skills/statechart/scripts/test/corpus/CounterJump/verdict-2.out": {"sha256": "7e52bb5a6f8ddb55669eb03ea5dd360ba4bf7f5c3155a1078f1ba152805038d9"},
+    ".claude/skills/statechart/scripts/test/corpus/CounterLoop/ChartRun.out": {"sha256": "8e7aaaa8f605109e5dff38439ec5a9ff4d3b94d02612a4b1ce2763754a66cb54"},
+    ".claude/skills/statechart/scripts/test/corpus/CounterLoop/CounterLoop.cfg": {"sha256": "f0d016dfb57a8661eac65d738ca9b797242c486e4fe5a0d7379e9424c7de3cc8"},
+    ".claude/skills/statechart/scripts/test/corpus/CounterLoop/CounterLoop.tla": {"sha256": "84449896e318fd129b82f574b644ea16a73c1f23e9331cdb9361d5a284e17cdc"},
+    ".claude/skills/statechart/scripts/test/corpus/CounterLoop/chart.mmd": {"sha256": "0157bf074e7aa642a0819cd6eb2352fc57c21866962f2944bf71e2c028c9bff9"},
+    ".claude/skills/statechart/scripts/test/corpus/CounterLoop/graph.dot": {"sha256": "6558ade4931cfbe5c28ed713504072976d401072dad6acc4506c84afb3169b99"},
+    ".claude/skills/statechart/scripts/test/corpus/CounterLoop/report.md": {"sha256": "fb9d5d76f6c1c00746f9fdc211ee26eb82c5649ed212c2fdf9e9810a4a33ab10"},
+    ".claude/skills/statechart/scripts/test/corpus/CounterLoop/sany.out": {"sha256": "2a3cb63115eaaf7e19557949fc97785d112b2dcfec55dcb00583daa8926d19f7"},
+    ".claude/skills/statechart/scripts/test/corpus/CounterLoop/verdict-1.exit": {"sha256": "1a252402972f6057fa53cc172b52b9ffca698e18311facd0f3b06ecaaef79e17"},
+    ".claude/skills/statechart/scripts/test/corpus/CounterLoop/verdict-1.out": {"sha256": "33158ae03c65371f4b028818420652deaee879b77f4e6b8da688038079e98511"},
+    ".claude/skills/statechart/scripts/test/corpus/CounterOrder/ChartRun.out": {"sha256": "07e4fc2dca6afe0d621dd26603330c59a6052d1bebb19f395ff8e30c3772e667"},
+    ".claude/skills/statechart/scripts/test/corpus/CounterOrder/CounterOrder.cfg": {"sha256": "6f321b62ecd415eda4363ce98e05b470d277f8b169dee8658a267668e7f3fb5b"},
+    ".claude/skills/statechart/scripts/test/corpus/CounterOrder/CounterOrder.tla": {"sha256": "173e3ba50a4b662464e1188d31d5c306c0202a03385978a8aa841cf0c2f5e8a0"},
+    ".claude/skills/statechart/scripts/test/corpus/CounterOrder/chart.mmd": {"sha256": "8259183f842918dfaa6f70fb805db9db5a61f3db0af13c2cf09e9e131136d8d1"},
+    ".claude/skills/statechart/scripts/test/corpus/CounterOrder/graph.dot": {"sha256": "7a5d0a1efcf36b579f640e283c38a2054c8740cf96bb2b332bb42e2aaff8481c"},
+    ".claude/skills/statechart/scripts/test/corpus/CounterOrder/report.md": {"sha256": "a37510137bc3d2c9bdf2be48a40aca3f36b44aa5b9be1f4f2f6cfbacfbbd2693"},
+    ".claude/skills/statechart/scripts/test/corpus/CounterOrder/sany.out": {"sha256": "e4d8472643a723ed5b3cc8772af07d24d534edcc1a6d36b2690de2d395906ed5"},
+    ".claude/skills/statechart/scripts/test/corpus/CounterOrder/verdict-1.exit": {"sha256": "a1fb50e6c86fae1679ef3351296fd6713411a08cf8dd1790a4fd05fae8688164"},
+    ".claude/skills/statechart/scripts/test/corpus/CounterOrder/verdict-1.out": {"sha256": "a9d4f6b1b08b5ee7505e20d9a0f90a88cf533a1a4737fd71ae70a162e520af6c"},
+    ".claude/skills/statechart/scripts/test/corpus/CounterOrder/verdict-2.exit": {"sha256": "25d4f2a86deb5e2574bb3210b67bb24fcc4afb19f93a7b65a057daa874a9d18e"},
+    ".claude/skills/statechart/scripts/test/corpus/CounterOrder/verdict-2.out": {"sha256": "57fba1d11f08153f7598c7a6843c557d4804d7ab57b59cf68eafd22116267de3"},
+    ".claude/skills/statechart/scripts/test/corpus/CounterRules/ChartRun.out": {"sha256": "c6a688529dfb153ca9206928f04563b2c0f2cb448bf1cf6cfabfeb94981f9d72"},
+    ".claude/skills/statechart/scripts/test/corpus/CounterRules/CounterRules.cfg": {"sha256": "931efa110d01b684843f905cae87fb2308b70b324ca9f51ab1bb6617595047c2"},
+    ".claude/skills/statechart/scripts/test/corpus/CounterRules/CounterRules.tla": {"sha256": "57f1be6cc35c3f8252aacc2916975045d1932fab868d961d9c461e23f666eb86"},
+    ".claude/skills/statechart/scripts/test/corpus/CounterRules/Moves.tla": {"sha256": "3c58aaa6098d94f727d427d7ce65ebbc79d684c5a6d7b8e18ccdf2b9222a0a56"},
+    ".claude/skills/statechart/scripts/test/corpus/CounterRules/chart.mmd": {"sha256": "a8349b6203985b4cf3f10d581d7a15a312c19262ee7a8de8b73ba62311a817ea"},
+    ".claude/skills/statechart/scripts/test/corpus/CounterRules/graph.dot": {"sha256": "80b70738200d8b16e52b598fd6ddffb607f672550168cc8756c8605180210fce"},
+    ".claude/skills/statechart/scripts/test/corpus/CounterRules/report.md": {"sha256": "6db41c347e7d680d126168093dcce483e5406c5ea4728b32149f3d8c104b1259"},
+    ".claude/skills/statechart/scripts/test/corpus/CounterRules/sany.out": {"sha256": "6c96b7563f60ca3b1860627a5588093b401d30c13724ccb2c77cee6238c69667"},
+    ".claude/skills/statechart/scripts/test/corpus/CounterRules/verdict-1.exit": {"sha256": "a1fb50e6c86fae1679ef3351296fd6713411a08cf8dd1790a4fd05fae8688164"},
+    ".claude/skills/statechart/scripts/test/corpus/CounterRules/verdict-1.out": {"sha256": "47b09992efa66d8a3ed65f24d25f5227dbfb48fe2b46b1803ef07ac461122073"},
+    ".claude/skills/statechart/scripts/test/corpus/CounterRules/verdict-2.exit": {"sha256": "a1fb50e6c86fae1679ef3351296fd6713411a08cf8dd1790a4fd05fae8688164"},
+    ".claude/skills/statechart/scripts/test/corpus/CounterRules/verdict-2.out": {"sha256": "fb0503db6628e034c70ee48dc402bc79514564a438ff2c61d02f7533faf7d64c"},
+    ".claude/skills/statechart/scripts/test/corpus/CounterRules/verdict-3.exit": {"sha256": "a1fb50e6c86fae1679ef3351296fd6713411a08cf8dd1790a4fd05fae8688164"},
+    ".claude/skills/statechart/scripts/test/corpus/CounterRules/verdict-3.out": {"sha256": "8cd2712e7ec2f9f4941e1ae12c9476126f19c1a1a11d2a20291ec131e2f63819"},
+    ".claude/skills/statechart/scripts/test/corpus/CounterRules/verdict-4.out": {"sha256": "b776bfd4513942329b885fdd7fce1bde2d25c063ef81ec382eba7769555a53eb"},
+    ".claude/skills/statechart/scripts/test/corpus/CounterStart/ChartRun.out": {"sha256": "0cc81c2f968b23b4c8c1fd8e1c2032991a8d2d6137ab267958aeb7aee478b240"},
+    ".claude/skills/statechart/scripts/test/corpus/CounterStart/CounterStart.cfg": {"sha256": "eff943bab49dc0cad0567a0d4456671724b778d7913a2ba38de16a12386b7a58"},
+    ".claude/skills/statechart/scripts/test/corpus/CounterStart/CounterStart.tla": {"sha256": "dbbb6c141d88a7bc4dc354c89d85ce9623871070b0dc93ca7ba6c0ece2043b28"},
+    ".claude/skills/statechart/scripts/test/corpus/CounterStart/chart.mmd": {"sha256": "fca72ed62e89b903e63a7f2a646a29cee33f72b1b60a6c96793bbcc807e09f74"},
+    ".claude/skills/statechart/scripts/test/corpus/CounterStart/graph.dot": {"sha256": "1c259eb08cedb809a62f24d59232f229d2cc0df8f6bd97285946ce2d586daaef"},
+    ".claude/skills/statechart/scripts/test/corpus/CounterStart/report.md": {"sha256": "01444b757bca7435af323af5a6a31caff91388bb84ab48948b2660a80d78b8e4"},
+    ".claude/skills/statechart/scripts/test/corpus/CounterStart/sany.out": {"sha256": "61a0c605d5ab3806d5ea8779ac00d344e4b19a2c423288b48fb893037de63425"},
+    ".claude/skills/statechart/scripts/test/corpus/CounterStart/verdict-1.exit": {"sha256": "a1fb50e6c86fae1679ef3351296fd6713411a08cf8dd1790a4fd05fae8688164"},
+    ".claude/skills/statechart/scripts/test/corpus/CounterStart/verdict-1.out": {"sha256": "152cbd7654bbe39c550b3122009fecfa07dabed3e658ac4845b5f5f60dc309de"},
+    ".claude/skills/statechart/scripts/test/corpus/CounterStart/verdict-2.out": {"sha256": "e4d43ce2f301d2ac1c03693981dc6a7b3c84c7af671f9b0d6bff1c4b287c6876"},
+    ".claude/skills/statechart/scripts/test/corpus/CounterStop/ChartRun.out": {"sha256": "11bcbb21c9a5b3c5491e436c8fc61d339a7c27593fced2199132ab6cf8e4d489"},
+    ".claude/skills/statechart/scripts/test/corpus/CounterStop/CounterStop.cfg": {"sha256": "eff943bab49dc0cad0567a0d4456671724b778d7913a2ba38de16a12386b7a58"},
+    ".claude/skills/statechart/scripts/test/corpus/CounterStop/CounterStop.tla": {"sha256": "e4486923b563ac7fb028e8513e79e3caa5e0905579d423569e9c918938e0f12c"},
+    ".claude/skills/statechart/scripts/test/corpus/CounterStop/chart.mmd": {"sha256": "0ddf7a93d1317fa0414c0c5b05dba856c268a2124c4e06caebc3f5b4ad6f393c"},
+    ".claude/skills/statechart/scripts/test/corpus/CounterStop/graph.dot": {"sha256": "1c259eb08cedb809a62f24d59232f229d2cc0df8f6bd97285946ce2d586daaef"},
+    ".claude/skills/statechart/scripts/test/corpus/CounterStop/report.md": {"sha256": "5d0e28ce1ceefb740ecc85076c8be6a5a5bf00d00a8bc3a0a00b5494dfbf025d"},
+    ".claude/skills/statechart/scripts/test/corpus/CounterStop/sany.out": {"sha256": "933921ca1dcf5b7e089d2aca59ac79a50e521f22c60cebd5812be4e3e67ec58c"},
+    ".claude/skills/statechart/scripts/test/corpus/CounterStop/verdict-1.out": {"sha256": "9d4714340d24c6d5a1a22ed36b6bce0943c8eeff28fc32bd0b54fc1aba2b9331"},
+    ".claude/skills/statechart/scripts/test/corpus/CounterTie/ChartRun.out": {"sha256": "bce917da55d7f549b2902c3ebbf2a7bfc7da9d7de8e3e099a9dc6c7fa815fc37"},
+    ".claude/skills/statechart/scripts/test/corpus/CounterTie/CounterTie.cfg": {"sha256": "b3d7d0ae1bba01c98903b54cefb4ba76afbb3ce07957431a03e53505ffe95510"},
+    ".claude/skills/statechart/scripts/test/corpus/CounterTie/CounterTie.tla": {"sha256": "e668ff93e2213651d6bb14e14255814cb37ab61062466384b953563b2d844daa"},
+    ".claude/skills/statechart/scripts/test/corpus/CounterTie/chart.mmd": {"sha256": "0fcc808934cbf91f592eda060de978064e4854c704d1c861332f875cf7415543"},
+    ".claude/skills/statechart/scripts/test/corpus/CounterTie/graph.dot": {"sha256": "906fdbce95c4d0628441a231d9d9124d506d34f95ba08f653f3db084d13c5c1d"},
+    ".claude/skills/statechart/scripts/test/corpus/CounterTie/report.md": {"sha256": "9649f57adfbd71a5f4430bcde0d95234883b1daf80eff2d91a0dbd1ddf6d3739"},
+    ".claude/skills/statechart/scripts/test/corpus/CounterTie/sany.out": {"sha256": "4ce39c0150c1cc1c9d657b927f22103fc8ecf1d0f0678137970ac98fe2a8d355"},
+    ".claude/skills/statechart/scripts/test/corpus/CounterTie/verdict-1.exit": {"sha256": "a1fb50e6c86fae1679ef3351296fd6713411a08cf8dd1790a4fd05fae8688164"},
+    ".claude/skills/statechart/scripts/test/corpus/CounterTie/verdict-1.out": {"sha256": "62f4153c4a5e690d868b0e623c83c272a1a15ea3b9fde47f5e4ebafb6f3766d7"},
+    ".claude/skills/statechart/scripts/test/corpus/CounterTie/verdict-2.exit": {"sha256": "a1fb50e6c86fae1679ef3351296fd6713411a08cf8dd1790a4fd05fae8688164"},
+    ".claude/skills/statechart/scripts/test/corpus/CounterTie/verdict-2.out": {"sha256": "bccbbf5d54a039d540712a11047e6a8d4ae168c1294e15de4f78e12e678ac7cd"},
+    ".claude/skills/statechart/scripts/test/corpus/CounterTie/verdict-3.exit": {"sha256": "a1fb50e6c86fae1679ef3351296fd6713411a08cf8dd1790a4fd05fae8688164"},
+    ".claude/skills/statechart/scripts/test/corpus/CounterTie/verdict-3.out": {"sha256": "f832750ac5552dbcc3515ec93ff959fd6f70e6462f590d7c1cd3493440f8c6f4"},
+    ".claude/skills/statechart/scripts/test/corpus/CounterTie/verdict-4.out": {"sha256": "7589bdcdaf666e3b8f1df98ddd47034fe44450e0f9c00ea552c749c7544465a6"},
+    ".claude/skills/statechart/scripts/test/corpus/CounterTieInGraph/ChartRun.out": {"sha256": "4f0a042594b6b512195658761c84bf0054fa14fc6d52e72a78113a8230a28d93"},
+    ".claude/skills/statechart/scripts/test/corpus/CounterTieInGraph/CounterTieInGraph.cfg": {"sha256": "4a48e4418169113fdd2abb891981d4917fca6b76915e38f6bcddbc5596786195"},
+    ".claude/skills/statechart/scripts/test/corpus/CounterTieInGraph/CounterTieInGraph.tla": {"sha256": "cf1818fc7d96bd4082f9260a42b7e792d5e6494ce7ae6c97730b63e8085e0ac0"},
+    ".claude/skills/statechart/scripts/test/corpus/CounterTieInGraph/chart.mmd": {"sha256": "2c3fb00ad851c1bab2516ce25838209c342cbc8c5d3d795a54bb6eac3ad5d0d0"},
+    ".claude/skills/statechart/scripts/test/corpus/CounterTieInGraph/graph.dot": {"sha256": "ec76c05526f13d71d561cd67118da823cb0337af4f4d7b011d84f420aa8663ed"},
+    ".claude/skills/statechart/scripts/test/corpus/CounterTieInGraph/report.md": {"sha256": "efb16c681db5ffef7312d550393bc62e1b3682615b06d8f2991fea29ba3938a8"},
+    ".claude/skills/statechart/scripts/test/corpus/CounterTieInGraph/sany.out": {"sha256": "eb1991c5d584f35db0bcdb3ad4ab5444be5c84f324f177e51b95bb8b46f75324"},
+    ".claude/skills/statechart/scripts/test/corpus/CounterTieInGraph/verdict-1.exit": {"sha256": "a1fb50e6c86fae1679ef3351296fd6713411a08cf8dd1790a4fd05fae8688164"},
+    ".claude/skills/statechart/scripts/test/corpus/CounterTieInGraph/verdict-1.out": {"sha256": "2cdd96422ac6aff9f266db7c2b644b02c047ce23ca85486cd5c62cb7b4f9253b"},
+    ".claude/skills/statechart/scripts/test/corpus/CounterTieInGraph/verdict-2.out": {"sha256": "cc159ae8b3034dea7f055fe6290c0becfc8da8d879459b7ba0421fd57b750e53"},
+    ".claude/skills/statechart/scripts/test/corpus/CounterView/ChartRun.out": {"sha256": "1763153dd2d92f64250e983f283e622a7c7519aa21b5357c07f5931225039314"},
+    ".claude/skills/statechart/scripts/test/corpus/CounterView/CounterView.cfg": {"sha256": "f7f1939032d3fb09af0d2e38907b2f8e3da73cd6f90769a801638c4c50f9ccdc"},
+    ".claude/skills/statechart/scripts/test/corpus/CounterView/CounterView.tla": {"sha256": "273e549d576351809a2220003ae1b3c8cd2e687499be05fb21b3ce461d1b5162"},
+    ".claude/skills/statechart/scripts/test/corpus/CounterView/chart.mmd": {"sha256": "e6e0208a45a15a8af7be73b8e89ee665117414c3fc082679f35b250f2643cd05"},
+    ".claude/skills/statechart/scripts/test/corpus/CounterView/graph.dot": {"sha256": "906fdbce95c4d0628441a231d9d9124d506d34f95ba08f653f3db084d13c5c1d"},
+    ".claude/skills/statechart/scripts/test/corpus/CounterView/report.md": {"sha256": "2a64bbb36844f44e97626e6c0579ba1aaa6fdaea99216b7322642ab07d1cbbb5"},
+    ".claude/skills/statechart/scripts/test/corpus/CounterView/sany.out": {"sha256": "a1cd34d2d89ca38c44999e7376075047947927899d406c401c87308fd5ab203a"},
+    ".claude/skills/statechart/scripts/test/corpus/CounterView/verdict-1.exit": {"sha256": "a1fb50e6c86fae1679ef3351296fd6713411a08cf8dd1790a4fd05fae8688164"},
+    ".claude/skills/statechart/scripts/test/corpus/CounterView/verdict-1.out": {"sha256": "5981442a7a969e88a98934eb3244542f9c8ec99f73de9050280103f12cb0c4a2"},
+    ".claude/skills/statechart/scripts/test/corpus/CounterView/verdict-2.exit": {"sha256": "a1fb50e6c86fae1679ef3351296fd6713411a08cf8dd1790a4fd05fae8688164"},
+    ".claude/skills/statechart/scripts/test/corpus/CounterView/verdict-2.out": {"sha256": "6237dc3d67262ecfac29bd09515e9fd81eb4c7b0340cf944fb841864c50687f0"},
+    ".claude/skills/statechart/scripts/test/corpus/CounterView/verdict-3.exit": {"sha256": "a1fb50e6c86fae1679ef3351296fd6713411a08cf8dd1790a4fd05fae8688164"},
+    ".claude/skills/statechart/scripts/test/corpus/CounterView/verdict-3.out": {"sha256": "c72cdc09ad69e03d04f4ee840659aee046e0e6af39a9c839e6d8d20e3dd9762a"},
+    ".claude/skills/statechart/scripts/test/corpus/CounterView/verdict-4.out": {"sha256": "27f4981b9ba54df20bc33114fea2e521cd5a476173eb307a7cf5ff4c8b3f2c91"},
+    ".claude/skills/statechart/scripts/test/corpus/CounterView/view.mjs": {"sha256": "5f6114fd8ca165604456048f2d7e2c29f667eb4537076647aaf3bb856f1c826e"},
+    ".claude/skills/statechart/scripts/test/corpus/DieHard/ChartRun.out": {"sha256": "dfd5fadfb9ea0030ecdf82c184268d09ce877336f19e3b9f2f3b95866099538a"},
+    ".claude/skills/statechart/scripts/test/corpus/DieHard/DieHard.cfg": {"sha256": "d75cf14954dfc65a36abbbbde7b6d52b77c4df36a4fdf64974acd51adfdd13f8"},
+    ".claude/skills/statechart/scripts/test/corpus/DieHard/DieHard.tla": {"sha256": "8a63111dc1aea97f4b32cc6fb7f36112775ef65b5a8a8603fbd35c493eba306d"},
+    ".claude/skills/statechart/scripts/test/corpus/DieHard/chart.mmd": {"sha256": "89057b576e59f437dd8c96a25edfd6891512d9b5788c5883e7d1affb6b5a9681"},
+    ".claude/skills/statechart/scripts/test/corpus/DieHard/graph.dot": {"sha256": "6cf64ad56b08000c6a3f05aecd54331b71192aca1de3d737afe24b157a06ee84"},
+    ".claude/skills/statechart/scripts/test/corpus/DieHard/report.md": {"sha256": "044c2a2b41ffe7f522af78b33f1c0fa09f822b42ae0913560db355e88b9cdb4d"},
+    ".claude/skills/statechart/scripts/test/corpus/DieHard/sany.out": {"sha256": "818c71c8a84a41a626740fcc61608ad77d45d8cea2175690163da289f1eda4bd"},
+    ".claude/skills/statechart/scripts/test/corpus/DieHard/verdict-1.exit": {"sha256": "a1fb50e6c86fae1679ef3351296fd6713411a08cf8dd1790a4fd05fae8688164"},
+    ".claude/skills/statechart/scripts/test/corpus/DieHard/verdict-1.out": {"sha256": "24363932a41b49f302c1dd934c36d583e443850e3c34677a423aecf49fc9081e"},
+    ".claude/skills/statechart/scripts/test/corpus/DieHard/verdict-2.out": {"sha256": "86b8e78b53127ebbfc013ad1423d4ca66c92d118685508dbf57307076d7cf9b5"},
+    ".claude/skills/statechart/scripts/test/corpus/FirstRule/ChartRun.out": {"sha256": "6514873d106dda3ed051e38f2e7df8932c597c3d27e68538899ee9c2f70a9405"},
+    ".claude/skills/statechart/scripts/test/corpus/FirstRule/FirstRule.cfg": {"sha256": "422dbc8bd263458fb1706fdaa4888ca3375ca5db1394dcf6b5aaa6ad0645fede"},
+    ".claude/skills/statechart/scripts/test/corpus/FirstRule/FirstRule.tla": {"sha256": "9f1b2ddb4a573c4612cee6657f728117656a2dd1ab9e8e800e171ee1f3cbb1f4"},
+    ".claude/skills/statechart/scripts/test/corpus/FirstRule/chart.mmd": {"sha256": "60b3c9d31e74b633d5d97a2847aab3bd3fb4f63813e8e0d8a3a493ff5dde1bc3"},
+    ".claude/skills/statechart/scripts/test/corpus/FirstRule/graph.dot": {"sha256": "a1b348348bf032ff81cfd796ae19f8cdcf491d5af18eab73ebfca3058a15691b"},
+    ".claude/skills/statechart/scripts/test/corpus/FirstRule/report.md": {"sha256": "2323122a1509c6c554a18da72a549922e364d2e89f0e5d274f1fa4b89f14c6e1"},
+    ".claude/skills/statechart/scripts/test/corpus/FirstRule/sany.out": {"sha256": "94176927597f47550c6ca1cd91807367a1e2ce968c1eceae20256d96cfba1139"},
+    ".claude/skills/statechart/scripts/test/corpus/FirstRule/verdict-1.exit": {"sha256": "a1fb50e6c86fae1679ef3351296fd6713411a08cf8dd1790a4fd05fae8688164"},
+    ".claude/skills/statechart/scripts/test/corpus/FirstRule/verdict-1.out": {"sha256": "f444852a2c5f029b3d76a3d1365763435e8cfeaeedab4769bf0d580dfd8a5f70"},
+    ".claude/skills/statechart/scripts/test/corpus/FirstRule/verdict-2.exit": {"sha256": "a1fb50e6c86fae1679ef3351296fd6713411a08cf8dd1790a4fd05fae8688164"},
+    ".claude/skills/statechart/scripts/test/corpus/FirstRule/verdict-2.out": {"sha256": "1c7209d668eeb0afccaed1e7a7dff0b4d813d4dca12a440e657a1cbf895a90cc"},
+    ".claude/skills/statechart/scripts/test/corpus/FirstRule/verdict-3.exit": {"sha256": "a1fb50e6c86fae1679ef3351296fd6713411a08cf8dd1790a4fd05fae8688164"},
+    ".claude/skills/statechart/scripts/test/corpus/FirstRule/verdict-3.out": {"sha256": "3dd39a3d8eacf4e1770b22fd55bed88d03a01b44d7f592981e66279707bff3ee"},
+    ".claude/skills/statechart/scripts/test/corpus/FirstRule/verdict-4.exit": {"sha256": "25d4f2a86deb5e2574bb3210b67bb24fcc4afb19f93a7b65a057daa874a9d18e"},
+    ".claude/skills/statechart/scripts/test/corpus/FirstRule/verdict-4.out": {"sha256": "6a6efbdf26c39e43588e2c4662cefea87a869d3700096347e2064ff9db439002"},
+    ".claude/skills/statechart/scripts/test/corpus/HiddenClock/ChartRun.out": {"sha256": "263a6666f3bd0a91020bdc2e674285889db6160e62aeeabf81d3fd6c80ad5898"},
+    ".claude/skills/statechart/scripts/test/corpus/HiddenClock/HiddenClock.cfg": {"sha256": "1ff2a58417639cdb8fd7fe134d9acc49badc7ddefae309e8a49343550bb37dc7"},
+    ".claude/skills/statechart/scripts/test/corpus/HiddenClock/HiddenClock.tla": {"sha256": "1cdb3a20c553557f60fddc93d0c2a57dcd815f0028020a58110ff92ae5e6ef1b"},
+    ".claude/skills/statechart/scripts/test/corpus/HiddenClock/chart.mmd": {"sha256": "7d29b01c2bc123ec82c9ccf12a082b2bd700afa6ae5f5e4451c08fba553b317f"},
+    ".claude/skills/statechart/scripts/test/corpus/HiddenClock/graph.dot": {"sha256": "abfe48a392e3f5217684882942261deb1a117e63e3e3836f037a551019fff710"},
+    ".claude/skills/statechart/scripts/test/corpus/HiddenClock/report.md": {"sha256": "bb7e070ee6e8b332ab4a4166c33989a5aa38bc0e0ecf75a93c8935d0680c8b82"},
+    ".claude/skills/statechart/scripts/test/corpus/HiddenClock/sany.out": {"sha256": "86bc954e5dffa1c9516ccb8064610f66668db25a34be69cc03bb4a5736c2a566"},
+    ".claude/skills/statechart/scripts/test/corpus/HiddenClock/verdict-1.exit": {"sha256": "1a252402972f6057fa53cc172b52b9ffca698e18311facd0f3b06ecaaef79e17"},
+    ".claude/skills/statechart/scripts/test/corpus/HiddenClock/verdict-1.out": {"sha256": "3719bbe9a22627acc9684a503de82250dba80ed9ce0859b1fb09b6d30db2553e"},
+    ".claude/skills/statechart/scripts/test/corpus/Login/ChartRun.out": {"sha256": "69e092decc546972f84ff731b24cb5d2f4d75eb373dbedde38b8aa136f2bfdb8"},
+    ".claude/skills/statechart/scripts/test/corpus/Login/Login.cfg": {"sha256": "97707bb4e8fb4a42465bade63b9be92dae0ebcc877530d588e5bdefb3687655e"},
+    ".claude/skills/statechart/scripts/test/corpus/Login/Login.tla": {"sha256": "25aa3c50791c7f24fe96243baeef4cc4281d9fa37f29abb78533862bd6b6e9de"},
+    ".claude/skills/statechart/scripts/test/corpus/Login/chart.mmd": {"sha256": "2aba56af645f56e371a87c22908e110ab259bed055a979d348220209d89b9862"},
+    ".claude/skills/statechart/scripts/test/corpus/Login/graph.dot": {"sha256": "f120b5583e931755578032d87cedf5bcadc4cb4c4ef497605b4290e1de704673"},
+    ".claude/skills/statechart/scripts/test/corpus/Login/report.md": {"sha256": "e0132cf83d5637c96747873fa6ecdea23961b6b3b818e6db65748013580fe87d"},
+    ".claude/skills/statechart/scripts/test/corpus/Login/sany.out": {"sha256": "e102731bbbf16d04bce331007e37f29c9f90e0f1371eb5a9cc88f65bc7d56979"},
+    ".claude/skills/statechart/scripts/test/corpus/Login/verdict-1.out": {"sha256": "92ff242b55fc6763a13988a98481a54a1ab19eb3f0a4514d30efe3a48e45b581"},
+    ".claude/skills/statechart/scripts/test/corpus/Login/view.mjs": {"sha256": "f59cef65025cb9aacade3fa5027c5cba15a44cabbfe64084f6dedcb173cf93e7"},
+    ".claude/skills/statechart/scripts/test/corpus/LoginGuarded/ChartRun.out": {"sha256": "b9578b274bf3458ac3b721eca7638f48e97874a32765e0db95807cbb7f9609aa"},
+    ".claude/skills/statechart/scripts/test/corpus/LoginGuarded/LoginGuarded.cfg": {"sha256": "7877ce4ca1c561150cf6a447f61f273742f4b7112ed84f10e827b38f032ec6cd"},
+    ".claude/skills/statechart/scripts/test/corpus/LoginGuarded/LoginGuarded.tla": {"sha256": "c62583af14b40df94a4276438edecfdf482d2b185eb6b302c3db2dfe71c129e1"},
+    ".claude/skills/statechart/scripts/test/corpus/LoginGuarded/chart.mmd": {"sha256": "298760e9f3334c9807f2c3698c1f487981e9cb67c2688e6d910a2904321383f8"},
+    ".claude/skills/statechart/scripts/test/corpus/LoginGuarded/graph.dot": {"sha256": "3e2ffcda3ccb6fa266b13f6f19d18d81d819f9e0e9809e91868edf77d9663237"},
+    ".claude/skills/statechart/scripts/test/corpus/LoginGuarded/report.md": {"sha256": "6476c58f4938e059179774f90a7cd1829b2c7c38903223c81a193034ebae83db"},
+    ".claude/skills/statechart/scripts/test/corpus/LoginGuarded/sany.out": {"sha256": "e8e73f621775ea526e48dc565b3cc0010a22a90ca075e0fb0ca2f73c0522840f"},
+    ".claude/skills/statechart/scripts/test/corpus/LoginGuarded/verdict-1.out": {"sha256": "46b5c3b2cdbf05571417d8aff407d103d0d4755e8e8c0ba46186391a611a6364"},
+    ".claude/skills/statechart/scripts/test/corpus/LoginGuarded/view.mjs": {"sha256": "9a45c5718c3eb1171b0a2271e79612e6af833038f13ab8e16b37f15947d53cca"},
+    ".claude/skills/statechart/scripts/test/corpus/LoginParallel/ChartRun.out": {"sha256": "2dda75ca79ff432a8f74fa504c8876f01441f8196b274f4f834959c49576c87b"},
+    ".claude/skills/statechart/scripts/test/corpus/LoginParallel/LoginParallel.cfg": {"sha256": "ab2bc033be4345d363d5845fb6bf573c4b79b477bdee965625e2a4af44fd9c44"},
+    ".claude/skills/statechart/scripts/test/corpus/LoginParallel/LoginParallel.tla": {"sha256": "8f93509fca05425c054e7ec518e9653097ac9464c98fbf426fee551f940b2e51"},
+    ".claude/skills/statechart/scripts/test/corpus/LoginParallel/chart.mmd": {"sha256": "d00f84c57486de54bde56ee75ad223e6936bd1b0334319cef60ebbee899a2480"},
+    ".claude/skills/statechart/scripts/test/corpus/LoginParallel/graph.dot": {"sha256": "8f4d20009e23824b0bfbeddd2ca9d1c12e764599a7e179018c98d432d091ab86"},
+    ".claude/skills/statechart/scripts/test/corpus/LoginParallel/report.md": {"sha256": "ed54afd8a979fb2c7eedf28b0bbdd1bfc91b360d883eacd8254483f1db5155d0"},
+    ".claude/skills/statechart/scripts/test/corpus/LoginParallel/sany.out": {"sha256": "9906450ef11cc5c94325cef0b648736135708d37ee3a41841b55035f41e43309"},
+    ".claude/skills/statechart/scripts/test/corpus/LoginParallel/verdict-1.exit": {"sha256": "a1fb50e6c86fae1679ef3351296fd6713411a08cf8dd1790a4fd05fae8688164"},
+    ".claude/skills/statechart/scripts/test/corpus/LoginParallel/verdict-1.out": {"sha256": "dcfd62876aa6e62fd08d8dad9b38a5f54ec86725f92c48e8328ac0461dd4be67"},
+    ".claude/skills/statechart/scripts/test/corpus/LoginParallel/verdict-2.out": {"sha256": "bad6cc9bf2bce357642aba04e7fd952800b718e7a518b9679764a4058465d1d0"},
+    ".claude/skills/statechart/scripts/test/corpus/LoginParallel/view.mjs": {"sha256": "9a45c5718c3eb1171b0a2271e79612e6af833038f13ab8e16b37f15947d53cca"},
+    ".claude/skills/statechart/scripts/test/corpus/MediaPlayer/ChartRun.out": {"sha256": "2460f0f517117836b5a02e70e4ef2f9889061f1b2cb83ac4bf8fc41532fa2b1d"},
+    ".claude/skills/statechart/scripts/test/corpus/MediaPlayer/MediaPlayer.cfg": {"sha256": "0f1a86e105cf1c303cedc510b4fe080175fc77eb88fe98c1eba163d04436ffad"},
+    ".claude/skills/statechart/scripts/test/corpus/MediaPlayer/MediaPlayer.tla": {"sha256": "ace4961900ceb44281c94879c05550123a74c5427e9fcfaf3dfb134f51c38390"},
+    ".claude/skills/statechart/scripts/test/corpus/MediaPlayer/chart.mmd": {"sha256": "e3a6e6987bd8c6aa9fcc480a5f19e1c8c954804935f2d5f938279e6e7c2f6ceb"},
+    ".claude/skills/statechart/scripts/test/corpus/MediaPlayer/graph.dot": {"sha256": "881d999fa6e60ba7698ea8633f16a315be97a370aa300cdea885d04333028534"},
+    ".claude/skills/statechart/scripts/test/corpus/MediaPlayer/report.md": {"sha256": "ef407dcd4e536034ec7512076364831c7f904912cba5ed6f53659db02e13d82a"},
+    ".claude/skills/statechart/scripts/test/corpus/MediaPlayer/sany.out": {"sha256": "6385013e3e792b0404acc8ae8c42718fba4a626ff83590bb680318c08d497e88"},
+    ".claude/skills/statechart/scripts/test/corpus/MediaPlayer/verdict-1.exit": {"sha256": "a1fb50e6c86fae1679ef3351296fd6713411a08cf8dd1790a4fd05fae8688164"},
+    ".claude/skills/statechart/scripts/test/corpus/MediaPlayer/verdict-1.out": {"sha256": "b6f6af48489b17cc9d21ccaf851a555ec8e51d29bc76486b11801b4ae1c11b86"},
+    ".claude/skills/statechart/scripts/test/corpus/MediaPlayer/verdict-2.out": {"sha256": "d9eaa58bbc7364560b1365ef1fe74454ab97ca093cbf05a9bb14d530145165cf"},
+    ".claude/skills/statechart/scripts/test/corpus/MediaPlayer/view.mjs": {"sha256": "019383f6b4f753b5721485f3cff9b3762e046f4cea134f26a709e9ce4c43dde9"},
+    ".claude/skills/statechart/scripts/test/corpus/MediaPlayerFixed/ChartRun.out": {"sha256": "1050612e030b11a1f6e1942880bfcfb634913e0123fe04133e38554553cb79f6"},
+    ".claude/skills/statechart/scripts/test/corpus/MediaPlayerFixed/MediaPlayerFixed.cfg": {"sha256": "2d6715915152436fc1016313ef8dd55251c0f712417226c47345228527acff83"},
+    ".claude/skills/statechart/scripts/test/corpus/MediaPlayerFixed/MediaPlayerFixed.tla": {"sha256": "59c4c86bfa1f38e0a01e8675d9936558d9a3899c3de8243483e633674a6bccfc"},
+    ".claude/skills/statechart/scripts/test/corpus/MediaPlayerFixed/chart.mmd": {"sha256": "1a77aeca211f5469041f03c6d149beec17f300d6cb5e5386e5f73d6a214f73ae"},
+    ".claude/skills/statechart/scripts/test/corpus/MediaPlayerFixed/graph.dot": {"sha256": "cb6b2d85fb70cfa6aefe16e3fdcb686b60f6593ec755e04ed5c4ec15867766f7"},
+    ".claude/skills/statechart/scripts/test/corpus/MediaPlayerFixed/report.md": {"sha256": "ea569763d18889ff07c5be90ac6fb74ca83f4a19f1ba79000fa151c692d38d54"},
+    ".claude/skills/statechart/scripts/test/corpus/MediaPlayerFixed/sany.out": {"sha256": "22f3486dbbfc11c5ae0f62e25aab9742b0875285c5de8e490f5cd84b1b948bf0"},
+    ".claude/skills/statechart/scripts/test/corpus/MediaPlayerFixed/verdict-1.out": {"sha256": "442c9923009f88f8f462a2bb4533987b6797495bdfee359a74c49b1a360fe386"},
+    ".claude/skills/statechart/scripts/test/corpus/MediaPlayerFixed/view.mjs": {"sha256": "019383f6b4f753b5721485f3cff9b3762e046f4cea134f26a709e9ce4c43dde9"},
+    ".claude/skills/statechart/scripts/test/corpus/MediaPlayerProps/ChartRun.out": {"sha256": "4a67e04e5c801f92ce4a9fe7bf48fdc3a800abe6754d75c0df2ac0f7fa85af68"},
+    ".claude/skills/statechart/scripts/test/corpus/MediaPlayerProps/MediaPlayer.tla": {"sha256": "ace4961900ceb44281c94879c05550123a74c5427e9fcfaf3dfb134f51c38390"},
+    ".claude/skills/statechart/scripts/test/corpus/MediaPlayerProps/MediaPlayerProps.cfg": {"sha256": "d9995ff6b04506d0531f7264a85c932fe0e4ea2017608952d6908ef9ed31f828"},
+    ".claude/skills/statechart/scripts/test/corpus/MediaPlayerProps/MediaPlayerProps.tla": {"sha256": "31f510c61062eaede29be56efd920aa0cfdb9851e09cdbb0c971468c48e54985"},
+    ".claude/skills/statechart/scripts/test/corpus/MediaPlayerProps/chart.mmd": {"sha256": "40e8330310aa4ec838ad4bf99b12e5eb0ddc7b6ec99bf21d764c05ab05217d9b"},
+    ".claude/skills/statechart/scripts/test/corpus/MediaPlayerProps/graph.dot": {"sha256": "881d999fa6e60ba7698ea8633f16a315be97a370aa300cdea885d04333028534"},
+    ".claude/skills/statechart/scripts/test/corpus/MediaPlayerProps/report.md": {"sha256": "5a68beff9cbd182489e784b065f588a48ec61c60f87ed70dafe80ee0fde56ef3"},
+    ".claude/skills/statechart/scripts/test/corpus/MediaPlayerProps/sany.out": {"sha256": "dc86d7c73175b68cf92d65d35758da6836a38e0ef3d5dba209c80b90df6a53d4"},
+    ".claude/skills/statechart/scripts/test/corpus/MediaPlayerProps/verdict-1.exit": {"sha256": "a1fb50e6c86fae1679ef3351296fd6713411a08cf8dd1790a4fd05fae8688164"},
+    ".claude/skills/statechart/scripts/test/corpus/MediaPlayerProps/verdict-1.out": {"sha256": "364c7dfbf9cabaea6f15e96811df209ee272800f5d5b671ce27532346dc3215d"},
+    ".claude/skills/statechart/scripts/test/corpus/MediaPlayerProps/verdict-2.out": {"sha256": "e01f79327c1e8a2978629ad8e5486baf95dfb0dd4ffd44152b159b8d35fb0bc9"},
+    ".claude/skills/statechart/scripts/test/corpus/MediaPlayerProps/verdict-3.out": {"sha256": "8f9d8deff62a9625782caff95aa89f03607aa50bd31f31b5d26f459c04757f09"},
+    ".claude/skills/statechart/scripts/test/corpus/MediaPlayerProps/verdict-4.exit": {"sha256": "1a252402972f6057fa53cc172b52b9ffca698e18311facd0f3b06ecaaef79e17"},
+    ".claude/skills/statechart/scripts/test/corpus/MediaPlayerProps/verdict-4.out": {"sha256": "04579153733514c4c7bb351a04764e1a9dc5f6815b7dc056fb51ee0dec5ef48a"},
+    ".claude/skills/statechart/scripts/test/corpus/MediaPlayerProps/verdict-5.exit": {"sha256": "a1fb50e6c86fae1679ef3351296fd6713411a08cf8dd1790a4fd05fae8688164"},
+    ".claude/skills/statechart/scripts/test/corpus/MediaPlayerProps/verdict-5.out": {"sha256": "274b0b70a9e7cf8d6c140a968b8674be5fe8073252db78ec6b823cc7f40f7538"},
+    ".claude/skills/statechart/scripts/test/corpus/MediaPlayerProps/verdict-6.out": {"sha256": "8f03e3f3afb0378a13715c9f90a3b59c1f46a53f295f8eb74f1b61c62d832a43"},
+    ".claude/skills/statechart/scripts/test/corpus/MediaPlayerProps/view.mjs": {"sha256": "019383f6b4f753b5721485f3cff9b3762e046f4cea134f26a709e9ce4c43dde9"},
+    ".claude/skills/statechart/scripts/test/corpus/PickWorker/ChartRun.out": {"sha256": "caeb61ac10b01bf2e6044cebd316b599793eb075fb0256aa81c696e4e5c7a7ce"},
+    ".claude/skills/statechart/scripts/test/corpus/PickWorker/PickWorker.cfg": {"sha256": "0da0617d4459668020b0bf88a29b1eee01882c88f204728eb9a38493b60bd4b3"},
+    ".claude/skills/statechart/scripts/test/corpus/PickWorker/PickWorker.tla": {"sha256": "8cd92057affd06b367a85c1d87c81b827cfdfd41a2bea10989ce911ed2fd3124"},
+    ".claude/skills/statechart/scripts/test/corpus/PickWorker/chart.mmd": {"sha256": "5fff795e5d0da737cdf1fef95c993ea6ca45fd9f5fb61e163d2e292c40186a64"},
+    ".claude/skills/statechart/scripts/test/corpus/PickWorker/graph.dot": {"sha256": "1d60f0497f939134c6cb91f5e869445aa7da04ba8caad5128f1509a28c31f245"},
+    ".claude/skills/statechart/scripts/test/corpus/PickWorker/report.md": {"sha256": "87546454dfa4b96d15c53dbdc6eef469e0390f14b4ff1eb370d4437508f90da8"},
+    ".claude/skills/statechart/scripts/test/corpus/PickWorker/sany.out": {"sha256": "866b218db376118471b5635ad1b050c14552c1cc7df37d65f9a5ce5b4734dbaf"},
+    ".claude/skills/statechart/scripts/test/corpus/PickWorker/verdict-1.out": {"sha256": "e994e9457f86627fe3db72c80f63513931b75d192b3387b2ef6132c398780b55"},
+    ".claude/skills/statechart/scripts/test/corpus/Shadow/ChartRun.out": {"sha256": "e01704359d955974f20afee7ea1d5f4f120a5319c219929d747c9e9bc2c9b36d"},
+    ".claude/skills/statechart/scripts/test/corpus/Shadow/Shadow.cfg": {"sha256": "4f0262dfe7368f4c8df45c47e912fca78885a24053b31cd67c3b33f49e61f7a1"},
+    ".claude/skills/statechart/scripts/test/corpus/Shadow/Shadow.tla": {"sha256": "c7ed4c7ab82d7ed8515621d4ff88d349920cd1a4783a2ee47a71278af9dfe148"},
+    ".claude/skills/statechart/scripts/test/corpus/Shadow/ShadowLib.tla": {"sha256": "3590a4185a432b4fbaa867d7d717482a0d57e2374711bf3bb65244cc936bc666"},
+    ".claude/skills/statechart/scripts/test/corpus/Shadow/ShadowSub.tla": {"sha256": "b84408d4b14dc56402b7cc8e0e11589f8b0f7bb3dc3f1408afcc7518f3fb7f1f"},
+    ".claude/skills/statechart/scripts/test/corpus/Shadow/chart.mmd": {"sha256": "386fbbc905c7c89c4457a3d48f4b76bdf42861093188dc7369c32aef7b48658c"},
+    ".claude/skills/statechart/scripts/test/corpus/Shadow/graph.dot": {"sha256": "a1b348348bf032ff81cfd796ae19f8cdcf491d5af18eab73ebfca3058a15691b"},
+    ".claude/skills/statechart/scripts/test/corpus/Shadow/report.md": {"sha256": "16788146e79b669a06152e69fbb0b3ef738bab2bd37c6c278137e7b96373dd97"},
+    ".claude/skills/statechart/scripts/test/corpus/Shadow/sany.out": {"sha256": "e7396792c0a425651e9765498b6922a95fa63c37d3fa9927137b3c35596eb310"},
+    ".claude/skills/statechart/scripts/test/corpus/Shadow/verdict-1.out": {"sha256": "b6df6a9904d6b1fbe9fb20ae1d7f2e52aded6a7884e6e2514db4e984d6d2c4b9"},
+    ".claude/skills/statechart/scripts/test/corpus/SpacedNames/ChartRun.out": {"sha256": "68bb08c06e2c22ec57dd84e595c2895f01bf6c7be3cadb8ae3a942c662888f0c"},
+    ".claude/skills/statechart/scripts/test/corpus/SpacedNames/SpacedNames.cfg": {"sha256": "e32044a2d32c9e2c9c9459b257ff062bd33028914d392b0ec1d25815772dfbfa"},
+    ".claude/skills/statechart/scripts/test/corpus/SpacedNames/SpacedNames.tla": {"sha256": "0685a3f78ae2d30bc883201b3c9fc16f9f590b15d02a62295da3cc48566d777b"},
+    ".claude/skills/statechart/scripts/test/corpus/SpacedNames/chart.mmd": {"sha256": "de161c72bdfa1feff2ccbebbc39db5fee3bd4b1d789945802b310838875a2bf1"},
+    ".claude/skills/statechart/scripts/test/corpus/SpacedNames/graph.dot": {"sha256": "1f9e6cbdfd8b30ca4ec376261e8fb6114a7efe4ef1a5ec01ebeeaaddcabce211"},
+    ".claude/skills/statechart/scripts/test/corpus/SpacedNames/report.md": {"sha256": "62126c7b8928173a53952a5372c703b6c6af5155331f6b8547b21e957319540d"},
+    ".claude/skills/statechart/scripts/test/corpus/SpacedNames/sany.out": {"sha256": "415faa44484371020747737d57b69bec28640dce60adf5cbeac26d0a79f89953"},
+    ".claude/skills/statechart/scripts/test/corpus/SpacedNames/verdict-1.exit": {"sha256": "a1fb50e6c86fae1679ef3351296fd6713411a08cf8dd1790a4fd05fae8688164"},
+    ".claude/skills/statechart/scripts/test/corpus/SpacedNames/verdict-1.out": {"sha256": "05335eac8e0ae5eeda209c59bf7b000c411592022f9afd452847b1d6688319d6"},
+    ".claude/skills/statechart/scripts/test/corpus/SpacedNames/verdict-2.exit": {"sha256": "25d4f2a86deb5e2574bb3210b67bb24fcc4afb19f93a7b65a057daa874a9d18e"},
+    ".claude/skills/statechart/scripts/test/corpus/SpacedNames/verdict-2.out": {"sha256": "abf2a12c671af7ef26fb4a0a0f59accff35b36251c278bdde7067f00558f7e5c"},
+    ".claude/skills/statechart/scripts/test/corpus/TwoPhase/ChartRun.out": {"sha256": "aed20dee26285d007a0529727c67ff86d52c1eaa3e1ea4c56472df4f2c5b1b92"},
+    ".claude/skills/statechart/scripts/test/corpus/TwoPhase/TwoPhase.cfg": {"sha256": "a4e4546592e8e5d361ccbeb4808338e15fb61338fdbc84c358e9b0a41a58a704"},
+    ".claude/skills/statechart/scripts/test/corpus/TwoPhase/TwoPhase.tla": {"sha256": "c27868893c2f4de82a0c561af6fc65d2abe233e840d9a2d830920d1487ab793d"},
+    ".claude/skills/statechart/scripts/test/corpus/TwoPhase/chart.mmd": {"sha256": "e8761c527163b1d15d699da7f7e026337c939e51b2f82feea82a93ce1d67482c"},
+    ".claude/skills/statechart/scripts/test/corpus/TwoPhase/graph.dot": {"sha256": "0276d507b1457de02d25cacced67c19b3442764225bc183e90c8c6745ba5f680"},
+    ".claude/skills/statechart/scripts/test/corpus/TwoPhase/report.md": {"sha256": "6b847fe8dc3e043d17c1ec3df7b18c7d618a1b7a351eb8f1943fa5d70a1b640b"},
+    ".claude/skills/statechart/scripts/test/corpus/TwoPhase/sany.out": {"sha256": "3944566b6d4e0b3457c9b30320041e19e97d45f40a01b9a868ddeb9d7ad6304e"},
+    ".claude/skills/statechart/scripts/test/corpus/TwoPhase/verdict-1.exit": {"sha256": "a1fb50e6c86fae1679ef3351296fd6713411a08cf8dd1790a4fd05fae8688164"},
+    ".claude/skills/statechart/scripts/test/corpus/TwoPhase/verdict-1.out": {"sha256": "f22ad5c0f211bf7ad01aa04bd2f461c9e48ed394d1814a7445b990c0f91eec75"},
+    ".claude/skills/statechart/scripts/test/corpus/TwoPhase/verdict-2.out": {"sha256": "bd8a217318a09cd985601e9483dcc061d502348cfc3e33a684ed35240b7cb5ba"},
+    ".claude/skills/statechart/scripts/test/corpus/TwoPhase/view.mjs": {"sha256": "25bc78b0ee8c7ab24ed1f0dbe78ed60adce0f086579c03bf8c97d02c448c7f26"},
+    ".claude/skills/statechart/scripts/test/corpus/TwoPhaseFixed/ChartRun.out": {"sha256": "73094c6a6b78588569eef707f88ce7d6f7da4505a4882a2ff0cc1dcffc72b0f0"},
+    ".claude/skills/statechart/scripts/test/corpus/TwoPhaseFixed/TwoPhaseFixed.cfg": {"sha256": "a4e4546592e8e5d361ccbeb4808338e15fb61338fdbc84c358e9b0a41a58a704"},
+    ".claude/skills/statechart/scripts/test/corpus/TwoPhaseFixed/TwoPhaseFixed.tla": {"sha256": "9d9459496de208594596804e0a70faad6390286c7b3fc2b9ae173e61d25ade57"},
+    ".claude/skills/statechart/scripts/test/corpus/TwoPhaseFixed/chart.mmd": {"sha256": "d7a0b12bfc62b60507334c045369ef53bbeba7e432f0c335a5c0a72e0b667fe7"},
+    ".claude/skills/statechart/scripts/test/corpus/TwoPhaseFixed/graph.dot": {"sha256": "2a9a55c417ecf703035dce21c7ba347ad6cb3dc50a0a634a6b60f4bfb727a773"},
+    ".claude/skills/statechart/scripts/test/corpus/TwoPhaseFixed/report.md": {"sha256": "598a1594b7768b770d1c4df3b304ac26c2890bbf5bc9610541c5dcbd26c12d9f"},
+    ".claude/skills/statechart/scripts/test/corpus/TwoPhaseFixed/sany.out": {"sha256": "2eb698b9b60b3ec587f382e5a6398b32da62e08e9803e1121e627a697bfaf061"},
+    ".claude/skills/statechart/scripts/test/corpus/TwoPhaseFixed/verdict-1.out": {"sha256": "a85d46fa117924eec003fe28749f71bee520016d65e3d4cad671768635157600"},
+    ".claude/skills/statechart/scripts/test/corpus/TwoPhaseFixed/view.mjs": {"sha256": "25bc78b0ee8c7ab24ed1f0dbe78ed60adce0f086579c03bf8c97d02c448c7f26"},
+    ".claude/skills/statechart/scripts/test/corpus/TypeGuard/ChartRun.exit": {"sha256": "461144ccfd56ee3cf0f9a9d80e520c5b872166b23092d5fd838ecbdb46d64dab"},
+    ".claude/skills/statechart/scripts/test/corpus/TypeGuard/ChartRun.out": {"sha256": "d3a2f8df56c31c081e5c0b27da754180cdb5b2a62073467421a90fc8514c4a08"},
+    ".claude/skills/statechart/scripts/test/corpus/TypeGuard/TypeGuard.cfg": {"sha256": "ddd3b43e9455ebfe7ed7c487867352b9466bf60fb35900b84ad5281fe6763766"},
+    ".claude/skills/statechart/scripts/test/corpus/TypeGuard/TypeGuard.tla": {"sha256": "ccda004cd0e3c40a7c39c200095a12eb3e0cc7c40f9ecabff24026c1cdfc53b4"},
+    ".claude/skills/statechart/scripts/test/corpus/TypeGuard/chart.mmd": {"sha256": "e180050487251de907e1a25c34a3acf28159d28a3166afd0786c7f8bd1bb52d5"},
+    ".claude/skills/statechart/scripts/test/corpus/TypeGuard/graph.dot": {"sha256": "a35107023f5a7a2e9833c3c0f67b69e163a7331038510b3dafcd4f4092db7251"},
+    ".claude/skills/statechart/scripts/test/corpus/TypeGuard/report.md": {"sha256": "4c954c446383fcaad78deb5ac19f70fa74fc028f90b576f1d91b2c45e09e0108"},
+    ".claude/skills/statechart/scripts/test/corpus/TypeGuard/sany.out": {"sha256": "cf58712d31a0daab97eb960e7820c7b0c4326dfe785937eef9f7ed2476347ee3"},
+    ".claude/skills/statechart/scripts/test/corpus/TypeGuard/verdict-1.exit": {"sha256": "a1fb50e6c86fae1679ef3351296fd6713411a08cf8dd1790a4fd05fae8688164"},
+    ".claude/skills/statechart/scripts/test/corpus/TypeGuard/verdict-1.out": {"sha256": "3e60feb2884f636dd1ea5cd1459fcef8a1db34e5f9f801ccfe6735203969ec84"},
+    ".claude/skills/statechart/scripts/test/corpus/TypeGuard/verdict-2.exit": {"sha256": "461144ccfd56ee3cf0f9a9d80e520c5b872166b23092d5fd838ecbdb46d64dab"},
+    ".claude/skills/statechart/scripts/test/corpus/TypeGuard/verdict-2.out": {"sha256": "4ff80d714ae9e9ac57e54645b92aaac286ded5b5ce119b8d25c54ec53856bbc4"},
+    ".claude/skills/statechart/scripts/test/corpus/UserNoDeadlock/ChartRun.out": {"sha256": "acd62745ae91ce9250ed32bb84a084f7a7327232f0e96a599eb49ed4f74c2388"},
+    ".claude/skills/statechart/scripts/test/corpus/UserNoDeadlock/UserNoDeadlock.cfg": {"sha256": "2cf30ce46c41f9d6978b8080f2e0cdd627e0b034e367f98b351882fb0277b748"},
+    ".claude/skills/statechart/scripts/test/corpus/UserNoDeadlock/UserNoDeadlock.tla": {"sha256": "b4ebd22cce4480f25812ea31f67447df520fb554ed9bd0114641c261f4e2b804"},
+    ".claude/skills/statechart/scripts/test/corpus/UserNoDeadlock/chart.mmd": {"sha256": "730f79185a86f0345440cfbbcd05eb4b6b9b6e4653e00073708432e341c5fea7"},
+    ".claude/skills/statechart/scripts/test/corpus/UserNoDeadlock/graph.dot": {"sha256": "a1b348348bf032ff81cfd796ae19f8cdcf491d5af18eab73ebfca3058a15691b"},
+    ".claude/skills/statechart/scripts/test/corpus/UserNoDeadlock/report.md": {"sha256": "53433b379971530176a5e150a14c466c4452d07c523b3207e8b6c2b55c68b0cf"},
+    ".claude/skills/statechart/scripts/test/corpus/UserNoDeadlock/sany.out": {"sha256": "b11bbc9d4985f64b11b09f48029c1c6a84089835cebf4211a56ee6e70e4c226c"},
+    ".claude/skills/statechart/scripts/test/corpus/UserNoDeadlock/verdict-1.exit": {"sha256": "a1fb50e6c86fae1679ef3351296fd6713411a08cf8dd1790a4fd05fae8688164"},
+    ".claude/skills/statechart/scripts/test/corpus/UserNoDeadlock/verdict-1.out": {"sha256": "f014279be781ee6e9daebaccdea137b13b21f563b1ca5107bd1172d29c3a0884"},
+    ".claude/skills/statechart/scripts/test/corpus/UserNoDeadlock/verdict-2.exit": {"sha256": "25d4f2a86deb5e2574bb3210b67bb24fcc4afb19f93a7b65a057daa874a9d18e"},
+    ".claude/skills/statechart/scripts/test/corpus/UserNoDeadlock/verdict-2.out": {"sha256": "cd7c28af45d5bc12ba9e0f148e25b5234b781bbb21ddb0194d5cd1b661c7b800"},
+    ".claude/skills/statechart/scripts/test/corpus.test.ts": {"sha256": "b280d27ca7c33bb9a8df2fbbd6d59c5b8c41e3ceaad0c7c73fba4ce9af85824b"},
+    ".claude/skills/statechart/scripts/test/differential.test.ts": {"sha256": "d4d64a7d17b4630616e797f1b184848c2a8b7712777d9982cafee81dc6046a9f"},
+    ".claude/skills/statechart/scripts/test/drawn.ts": {"sha256": "369ac67009b9ddfa19e080b9f99e2eeb59fc3616c2b374a92b5b1e653df55919"},
+    ".claude/skills/statechart/scripts/test/grid/Grid.cfg": {"sha256": "41d15a4d5bef6385c00b30f2126204e74a779d835d37f1ea73669afcfb579ef5"},
+    ".claude/skills/statechart/scripts/test/grid/Grid.tla": {"sha256": "e52e75d6fccff01cfe385140cbac3339b5820faeb1e567c7edc1267fa99f989e"},
+    ".claude/skills/statechart/scripts/test/grid/sany.out": {"sha256": "e42a575f90275de315767d9f46ab0881349ebc53206e191aee57501494a5aba9"},
+    ".claude/skills/statechart/scripts/test/java.ts": {"sha256": "4fef906fe1dcfdb98dafbd3ecdae1e82589908529ffc11b6bbdcfb8aef505932"},
+    ".claude/skills/statechart/scripts/test/labels.ts": {"sha256": "12c8403517b423ea7af0ed5c5d788ff872f9ba127ca11555ae128076a27a83ca"},
+    ".claude/skills/statechart/scripts/test/lean-attribute.test.ts": {"sha256": "1d47b3c4e09f66a98548466b91dfda90540b278d65ed2563943e6fef0969b74c"},
+    ".claude/skills/statechart/scripts/test/lean-cli.test.ts": {"sha256": "e5b12c3cbb50cf60f8dc2cc90060d3623922ee39b0599062d63443228391b067"},
+    ".claude/skills/statechart/scripts/test/lean-corpus/BranchFold/BranchFold.lean": {"sha256": "f75965305bf0eae6b2cf25bce77a2cf56a8b2f795a867f051bcdb189ccdb5703"},
+    ".claude/skills/statechart/scripts/test/lean-corpus/BranchFold/expected.exit": {"sha256": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa"},
+    ".claude/skills/statechart/scripts/test/lean-corpus/BranchFold/facts.json": {"sha256": "a82340e6f704788191288fd3427e64d72f80ad4402ececfed8c9587fcefb1a52"},
+    ".claude/skills/statechart/scripts/test/lean-corpus/BranchFold/lemmas.mmd": {"sha256": "23a26d6f947480d8408932343c091af24158f3ed80f9321ff1483fcb148a0edb"},
+    ".claude/skills/statechart/scripts/test/lean-corpus/BranchFold/proof.mmd": {"sha256": "66bc702eb4116daf4333edcf721c8a22d20a552c112edaad0f23a95d55d8b643"},
+    ".claude/skills/statechart/scripts/test/lean-corpus/BranchFold/report.md": {"sha256": "b7b3813baaa966bffe900382ca8a0c19a61166eae798f7a0b0862d152dbc4caa"},
+    ".claude/skills/statechart/scripts/test/lean-corpus/Clean/Clean.lean": {"sha256": "53aae0d03209c54a3d221cb237061f10a0471db462c08714cad9b24039925086"},
+    ".claude/skills/statechart/scripts/test/lean-corpus/Clean/expected.exit": {"sha256": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa"},
+    ".claude/skills/statechart/scripts/test/lean-corpus/Clean/facts.json": {"sha256": "6dc559d07add0d4703001a00825c58301d104ca5e4ea22ff8f33956fde3fa518"},
+    ".claude/skills/statechart/scripts/test/lean-corpus/Clean/lemmas.mmd": {"sha256": "0d62d7ad9d629502ba7754986389338cd33628a6d1600cece882ec7ab3cd6ad1"},
+    ".claude/skills/statechart/scripts/test/lean-corpus/Clean/proof.mmd": {"sha256": "0452d60b29b8392e2b38cf6afbd10654289db3ebb787b8079c1465fa5645c6c8"},
+    ".claude/skills/statechart/scripts/test/lean-corpus/Clean/report.md": {"sha256": "549810aa2bbdfd4ac72ff3b8f549e485e6466fb658a71336e52bd093f5502103"},
+    ".claude/skills/statechart/scripts/test/lean-corpus/CustomAxiom/CustomAxiom.lean": {"sha256": "dadaea4efce31360a86c6b286bbb93056699441441849549ff9d58c1aeb8858b"},
+    ".claude/skills/statechart/scripts/test/lean-corpus/CustomAxiom/expected.exit": {"sha256": "4355a46b19d348dc2f57c046f8ef63d4538ebb936000f3c9ee954a27460dd865"},
+    ".claude/skills/statechart/scripts/test/lean-corpus/CustomAxiom/facts.json": {"sha256": "a4406ac1604aec18728995821d7e5bea5f6604f819bb8a31d3531a9f2178e709"},
+    ".claude/skills/statechart/scripts/test/lean-corpus/CustomAxiom/lemmas.mmd": {"sha256": "21b4f82bd00ccfff8ed7732d4ad34b3dc952d105085fc193c43592197e375a90"},
+    ".claude/skills/statechart/scripts/test/lean-corpus/CustomAxiom/proof.mmd": {"sha256": "64c2568b90949e5a503a228cf747a1684bb2b1b0e00008280b472eefd4ef8c01"},
+    ".claude/skills/statechart/scripts/test/lean-corpus/CustomAxiom/report.md": {"sha256": "250e861134f2c08c1bf69c1c0e3bb69002ac71c90a1c771d46fed38da0db63f3"},
+    ".claude/skills/statechart/scripts/test/lean-corpus/EquationArms/EquationArms.lean": {"sha256": "269f41e897aead427f85a963b51d745c660ac2a9820233d60fd2151f563a4919"},
+    ".claude/skills/statechart/scripts/test/lean-corpus/EquationArms/expected.exit": {"sha256": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa"},
+    ".claude/skills/statechart/scripts/test/lean-corpus/EquationArms/facts.json": {"sha256": "94b51a4730c819a22ec856b43cc2dbd8dac06c7165b23ead0a1d38b2305a6de7"},
+    ".claude/skills/statechart/scripts/test/lean-corpus/EquationArms/lemmas.mmd": {"sha256": "23a26d6f947480d8408932343c091af24158f3ed80f9321ff1483fcb148a0edb"},
+    ".claude/skills/statechart/scripts/test/lean-corpus/EquationArms/proof.mmd": {"sha256": "24606913213762943b3f1389da34d84f86a032aeaf452ec0797bcca9aa971d04"},
+    ".claude/skills/statechart/scripts/test/lean-corpus/EquationArms/report.md": {"sha256": "efdf8f59e2de22c6a099f82deeca86e8a5c553011361115b343c2d81e672301d"},
+    ".claude/skills/statechart/scripts/test/lean-corpus/ErrorTactic/ErrorTactic.lean": {"sha256": "d61491532c67098e4034a3c617c6595d0866a61ddd3a6e358ac61eab2170393c"},
+    ".claude/skills/statechart/scripts/test/lean-corpus/ErrorTactic/expected.exit": {"sha256": "4355a46b19d348dc2f57c046f8ef63d4538ebb936000f3c9ee954a27460dd865"},
+    ".claude/skills/statechart/scripts/test/lean-corpus/ErrorTactic/facts.json": {"sha256": "eea7b072dce25abb07d9123ddf50baed523da2e8c7a1b2f6fb691d6447dd070c"},
+    ".claude/skills/statechart/scripts/test/lean-corpus/ErrorTactic/lemmas.mmd": {"sha256": "5f0374849709cb115bbf10d3a07f168eefb8a01536c37e2d1c614c281e193e05"},
+    ".claude/skills/statechart/scripts/test/lean-corpus/ErrorTactic/proof.mmd": {"sha256": "11f365ed65a15db04fe476df46f2916bd4706714e3c58b26382f6a95e4ee9d5c"},
+    ".claude/skills/statechart/scripts/test/lean-corpus/ErrorTactic/report.md": {"sha256": "7158dfb17ecf56712e4413f950f79911b0cf931fdaa89830de15db54b42d2b91"},
+    ".claude/skills/statechart/scripts/test/lean-corpus/InlineSubproof/InlineSubproof.lean": {"sha256": "f6ea3ac328fc2878a9a9d5faf06ece1efde91cf4f80104d99df6974002e96c59"},
+    ".claude/skills/statechart/scripts/test/lean-corpus/InlineSubproof/expected.exit": {"sha256": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa"},
+    ".claude/skills/statechart/scripts/test/lean-corpus/InlineSubproof/facts.json": {"sha256": "468fed97e7a0c5227a5f4a0eaf9193d42130033e5bca1b34423354708a6c1ab6"},
+    ".claude/skills/statechart/scripts/test/lean-corpus/InlineSubproof/lemmas.mmd": {"sha256": "23a26d6f947480d8408932343c091af24158f3ed80f9321ff1483fcb148a0edb"},
+    ".claude/skills/statechart/scripts/test/lean-corpus/InlineSubproof/proof.mmd": {"sha256": "edbb3aeffbf4ac61006a0185cdd1d957b4e57afdc1174f8cc7d642f6f52fa967"},
+    ".claude/skills/statechart/scripts/test/lean-corpus/InlineSubproof/report.md": {"sha256": "9af8f3004d42413eecbda96e2637a3eef3ad415c5327d666c3edad8e31f08afd"},
+    ".claude/skills/statechart/scripts/test/lean-corpus/Mutual/Mutual.lean": {"sha256": "1af31b0a53e7ac75b8cf363cf27ad18818c1ce4e870bd76a1ee2cfe71f01ee2e"},
+    ".claude/skills/statechart/scripts/test/lean-corpus/Mutual/expected.exit": {"sha256": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa"},
+    ".claude/skills/statechart/scripts/test/lean-corpus/Mutual/facts.json": {"sha256": "344a485cf2c17282c61fed675db0b4b417ba90682755919583ce9be942913a6e"},
+    ".claude/skills/statechart/scripts/test/lean-corpus/Mutual/lemmas.mmd": {"sha256": "2f4f33fe078c581a11d0665a5d97c92b324e99356aabdedc2ea0c6c1439af6bf"},
+    ".claude/skills/statechart/scripts/test/lean-corpus/Mutual/proof.mmd": {"sha256": "2bf12895f873e729a699b32e31da8352e2575842c7716c4d8f53514976cf461a"},
+    ".claude/skills/statechart/scripts/test/lean-corpus/Mutual/report.md": {"sha256": "b67d7a57f4809add4d8e33c1e89d76959af42922afcc77a8d3039d33c0c21d09"},
+    ".claude/skills/statechart/scripts/test/lean-corpus/NativeDecide/NativeDecide.lean": {"sha256": "54f4b7144282b9a07cd2d789a07b2d3d73219460a03010c5bfbb4920a599665c"},
+    ".claude/skills/statechart/scripts/test/lean-corpus/NativeDecide/expected.exit": {"sha256": "4355a46b19d348dc2f57c046f8ef63d4538ebb936000f3c9ee954a27460dd865"},
+    ".claude/skills/statechart/scripts/test/lean-corpus/NativeDecide/facts.json": {"sha256": "3a78309d07368054e08ee9f975cf9f97e089f85cfe8c963d89232f94ec7ea916"},
+    ".claude/skills/statechart/scripts/test/lean-corpus/NativeDecide/lemmas.mmd": {"sha256": "8db6b8334ec1b07b0be9f4c71e0e88cb341a8241f7e7af6538ef1ccd595a8370"},
+    ".claude/skills/statechart/scripts/test/lean-corpus/NativeDecide/proof.mmd": {"sha256": "29a5b6c8065a45016cd31746b3ef78b4f07be0e09c2ec7e53b77786664194c98"},
+    ".claude/skills/statechart/scripts/test/lean-corpus/NativeDecide/report.md": {"sha256": "a6a5ca2ebb11dd2be54cb411b73eb8c3b355c930a4fc1736e788c54b96d89939"},
+    ".claude/skills/statechart/scripts/test/lean-corpus/TermMode/TermMode.lean": {"sha256": "755cd2fba4d7c25fba68e83b75273cc84207c11302bb0016b8696adf20163164"},
+    ".claude/skills/statechart/scripts/test/lean-corpus/TermMode/expected.exit": {"sha256": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa"},
+    ".claude/skills/statechart/scripts/test/lean-corpus/TermMode/facts.json": {"sha256": "1dcdf0d00cb9da6cd2a0e01e4e43a2b1548c83f9d89acf1ed94ed7ab1269b8ff"},
+    ".claude/skills/statechart/scripts/test/lean-corpus/TermMode/lemmas.mmd": {"sha256": "8d1d4942fe8908637c9baa8974b1f7b69be1adb20660738f9394f7584639b747"},
+    ".claude/skills/statechart/scripts/test/lean-corpus/TermMode/report.md": {"sha256": "87b39fc5472c2b9dffca1ab99d63291bf2d89bfe1d18d86d3146d2c977ae4143"},
+    ".claude/skills/statechart/scripts/test/lean-corpus/WithSorry/WithSorry.lean": {"sha256": "badd9631cbeb1444946630c24f55b10427714e7c3068a3714001982d3b9ca499"},
+    ".claude/skills/statechart/scripts/test/lean-corpus/WithSorry/expected.exit": {"sha256": "4355a46b19d348dc2f57c046f8ef63d4538ebb936000f3c9ee954a27460dd865"},
+    ".claude/skills/statechart/scripts/test/lean-corpus/WithSorry/facts.json": {"sha256": "60eab0c02c3ef3b40bfa5c9150bdd3b884319f1cf40078ba237e8c83586d1690"},
+    ".claude/skills/statechart/scripts/test/lean-corpus/WithSorry/lemmas.mmd": {"sha256": "d3bc8088575f93962e55d28c66e0936f4048566e1d855267b635270965a13fd4"},
+    ".claude/skills/statechart/scripts/test/lean-corpus/WithSorry/proof.mmd": {"sha256": "d80609eefe9918bbbdbcde8f2d184c6b599c1ff45d4734e190a1a6d93a1a4fd8"},
+    ".claude/skills/statechart/scripts/test/lean-corpus/WithSorry/report.md": {"sha256": "fcc0e88539c33834c4db59c54851fd92e930f6cf54fe48c3ed4fc62341e4adfe"},
+    ".claude/skills/statechart/scripts/test/lean-deps.test.ts": {"sha256": "9cd77c18d07ef598642835e45542ade78988b206ecdad5520ffda0bc8e78527f"},
+    ".claude/skills/statechart/scripts/test/lean-live.test.ts": {"sha256": "22dbeea6bbfb9c1c14e077d6c41af0e978ac61526157725472fb037c304b0121"},
+    ".claude/skills/statechart/scripts/test/lean-render.test.ts": {"sha256": "7dc81448fcf93cd6d73b65158813f7e964cd0ddb54faa684572ffd6dfe0a8576"},
+    ".claude/skills/statechart/scripts/test/lean-steps.test.ts": {"sha256": "0b69522214bef8a7fc7c40f3db13d8e3764498d0aef2ce85ae11056f29766497"},
+    ".claude/skills/statechart/scripts/test/lean-view.test.ts": {"sha256": "a61ac178d51a68ba70cd1d81e7a8c09416f539c04767df6759037b2d72594443"},
+    ".claude/skills/statechart/scripts/test/messages.test.ts": {"sha256": "70dc23d0a9c76e9949f052c8f426d35463a1416aca2457d09de544654d0f5721"},
+    ".claude/skills/statechart/scripts/test/pipeline.test.ts": {"sha256": "e2f6bc9809abad6036bf9993ab423150e04a4f6e57d0c9d02bddc6099a316803"},
+    ".claude/skills/statechart/scripts/test/plain-tlc.test.ts": {"sha256": "f6b042300e66840809e26ba8fef0c7e2bc8bb6b59f3b910ea65dea176e97bf1c"},
+    ".claude/skills/statechart/scripts/test/render.test.ts": {"sha256": "717d36625f0ed5edb5086b9bf1993b79801700f9889b58aa7faa38e3fa0d50a2"},
+    ".claude/skills/statechart/scripts/test/tlc-out.test.ts": {"sha256": "8a87d6cf32e7225aa0c8031e61b8a2912d8fbb3847a7ec2cd76e26c14e931478"},
+    ".claude/skills/statechart/scripts/test/tlc.ts": {"sha256": "73f5cf9dca5ca55aa65d5b342405e31f6eff858ed2bc2124c3e3fbb328259cca"},
+    ".claude/skills/statechart/scripts/tsconfig.json": {"sha256": "6bb2af53f7b251328e6117cd4fb761468dc4d4b96085d31a19304ccb73c32cc1"},
+    ".claude/skills/statechart/scripts/worker.ts": {"sha256": "9a2ef071a41d68a93d67b4723558307d09bfbf9ff7c17591d5d797710a589f58"},
     ".claude/skills/swarm/LICENSE": {"sha256": "bc957ca6bee02792566a1a028d105e02e247c6e77cf057061674273da77b200e"},
     ".claude/skills/swarm/SKILL.md": {"sha256": "8558089df5320e4ddf61126ca3d638404341584c8307dd6d20f8984e5ae3bbd1"},
     ".claude/skills/tdd/LICENSE": {"sha256": "0e7ac423bf2c6e223b7c5b156f8cf72da49d748e56a1641402c31f22ad07dbb5"},
@@ -290,10 +863,29 @@ MANAGED = {
     ".claude/skills/wizard/SKILL.md": {"sha256": "bdf31d48211ea559878f95a4f344aeabf8d85897488ba564382bab0b000daac1"},
     ".claude/skills/wizard/agents/openai.yaml": {"sha256": "98f44d682d58e262f160dc59a8befc365e0aa65820dd0261864af26aa8e59d83"},
     ".claude/skills/wizard/template.sh": {"sha256": "6566f147299bc6f1d941e64591ed04385416d543e11f96f564c7228f5018d0ed"},
+    ".claude/skills/writing-beats/LICENSE": {"sha256": "0e7ac423bf2c6e223b7c5b156f8cf72da49d748e56a1641402c31f22ad07dbb5"},
+    ".claude/skills/writing-beats/SKILL.md": {"sha256": "a96abafa2372eede8267d770138b322d6125da8adaa7ccf0a5e08e4ee13ee71e"},
+    ".claude/skills/writing-beats/agents/openai.yaml": {"sha256": "ddaef01da61d8e3c5f482c4403033c20cf5823f08a1dbf1d4c871670831d01e2"},
     ".claude/skills/writing-for-agents/LICENSE": {"sha256": "0e7ac423bf2c6e223b7c5b156f8cf72da49d748e56a1641402c31f22ad07dbb5"},
     ".claude/skills/writing-for-agents/SKILL-MECHANICS.md": {"sha256": "c768e6307c7c10728c401c213f2c4ba71c542127eeb7ad2956aabd15a0fa0059"},
     ".claude/skills/writing-for-agents/SKILL.md": {"sha256": "551adca942227b44192edba88acd4e8db911f0121ce58ad16944ccf6a896a74a"},
     ".claude/skills/writing-for-agents/agents/openai.yaml": {"sha256": "eacb24b2a618cfb81dacb0416f4fdd75ddf3a8060f8ddb99aae1b1e301907e4b"},
+    ".claude/skills/writing-fragments/LICENSE": {"sha256": "0e7ac423bf2c6e223b7c5b156f8cf72da49d748e56a1641402c31f22ad07dbb5"},
+    ".claude/skills/writing-fragments/SKILL.md": {"sha256": "298b0edd23df229183630de592ed8aa4289233560f2040691f6eb77caeaad4ea"},
+    ".claude/skills/writing-fragments/agents/openai.yaml": {"sha256": "81167f25ee8ea1bb4b4958f12b6702ea972ad31b05e03ec91e39fa4bae0c2641"},
+    ".claude/skills/writing-shape/LICENSE": {"sha256": "0e7ac423bf2c6e223b7c5b156f8cf72da49d748e56a1641402c31f22ad07dbb5"},
+    ".claude/skills/writing-shape/SKILL.md": {"sha256": "f5e6c57bdd85178ace4a260c92f46da6b64ddee18215b461d875739c68976f72"},
+    ".claude/skills/writing-shape/agents/openai.yaml": {"sha256": "56de45430e23104ff178415f5ecf7821d51a9cfabd8814b1607ebf39da2ef5cd"},
+    ".claude/agents/comment-sicko.md": {"sha256": "0fb37221ab2a9159714d38f1528898e82b9758b5750f244bbe2e575bb593a1de"},
+    ".claude/agents/poteto-agent.md": {"sha256": "369065b46c217a5898cb1a400652c3399449252f4d5dbf8937eb8d4922d3cf6b"},
+}
+# The github profile's workflows of this version: consumer path -> sha256 of github/<name>. Not managed: check
+# does not need them. upgrade swaps a copy that still has these bytes for the tag's. test_baseline.py keeps them equal to github/.
+WORKFLOWS = {
+    ".github/workflows/ci.yml": "6229ea7a8b20d88e2994de08b62ee883faa25bdcae875e377fd06029541e36ae",
+    ".github/workflows/claude-review.yml": "9ed50ec028576a122712a11b7d1ec9cc8cac4784aad5687c81983c4351afb290",
+    ".github/workflows/enqueue.yml": "a18a52b1656853f6867977bbbeec62060817fc59534fb0fa9b9b04c05c05b59a",
+    ".github/workflows/merge-queue-dequeued.yml": "dca6ba80029981e7180476b2b35a22b46dce3f3834f2480496ecc47afbe365b6",
 }
 SKILLS = ".claude/skills/"  # skill copies: managed files whose source is skills/ (skills-bump)
 # Codex, Antigravity and Gemini CLI read skills from .agents/skills/, not .claude/skills/. One link keeps one copy.
@@ -365,11 +957,19 @@ PASSED = {"success", "neutral", "skipped"}
 PR_QUERY = ("query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){pullRequest("
             "number:$number){id body createdAt userContentEdits(last:100){nodes{editedAt editor{__typename}}} "
             "reviewThreads(first:100){totalCount nodes{id isResolved comments(first:100){nodes{databaseId}}}}}}}")
-REPORT_FIELDS = ("리뷰어", "리뷰한 head:", "리뷰한 모델:", "검토 범위:", "등급:", "고친 것:", "남은 지적:", "외부 리뷰 판정:", "재리뷰 예외:")
+REVIEW_FIX_FIELD = "리뷰어 수정 커밋:"
+REPORT_FIELDS = ("리뷰어", "리뷰한 head:", "리뷰한 모델:", "검토 범위:", "등급:", "고친 것:", REVIEW_FIX_FIELD,
+                 "남은 지적:", "외부 리뷰 판정:", "재리뷰 예외:")
 # POLICY §5: a commit after the reviewed head of a hard PR that is not re-reviewed (docs only, or a reported finding fixed
 # as written) is recorded as one `재리뷰 예외: <sha> <까닭>` line in the Review section, by `review-report --exception`.
 EXCEPTION_RE = re.compile(r"재리뷰 예외: `?([0-9a-f]{7,40})`? +(\S.*)")
 SCOPE_RE = re.compile(r"(\d+)/(\d+)(?: \(건너뜀: (.+)\))?")
+# Binary or generated files: an easy PR may be made of them (POLICY §3), and 「검토 범위」 may skip a whole extension at once
+# (`*.png 25개`, `*.png.import 25개`). An allow list, so an extension that can hold logic is read file by file. svg is XML a
+# viewer can run: not here.
+ASSET_SUFFIXES = frozenset(
+    "png jpg jpeg gif webp bmp ico icns tga ttf otf woff woff2 mp3 ogg wav flac mp4 webm mov pdf".split())
+SKIP_GROUP_RE = re.compile(r"\*\.([A-Za-z0-9]+(?:\.import)?) (\d+)개")
 # `path:line` or `path:start-end` in a finding. A path that is not a changed file is left alone: a finding may cite a caller.
 CITE_RE = re.compile(r"(?<![\w/.-])([\w.-]+(?:/[\w.-]+)*):(\d+)(?:-(\d+))?(?!\d)")
 RESOLVE = "mutation($id:ID!){resolveReviewThread(input:{threadId:$id}){thread{isResolved}}}"
@@ -513,14 +1113,16 @@ def load_commands(root):
     return commands, problems
 
 
-def core_files(commands):
-    """Every file init writes, keyed by repo path. core/ must sit next to this script."""
+def core_files(commands, repo=None):
+    """Every file init writes, keyed by repo path; repo is the origin repository the hook is pinned to.
+    core/ must sit next to this script."""
     core = Path(__file__).resolve().parent / "core"
     files = {p.relative_to(core).as_posix(): p.read_bytes() for p in sorted(core.rglob("*")) if p.is_file()}
     files.update({rel: source(rel).read_bytes() for rel in MANAGED if rel.startswith(SKILLS)})
     files[".baseline/baseline.py"] = Path(__file__).read_bytes()
     # core/ holds a placeholder pin, so a change to this script never has to touch core/.claude/settings.json.
-    files[".claude/settings.json"] = pin_settings(files[".claude/settings.json"], sha256(files[".baseline/baseline.py"]))
+    files[".claude/settings.json"] = pin_settings(files[".claude/settings.json"], sha256(files[".baseline/baseline.py"]),
+                                                repo)
     files[".baseline/commands.json"] = dump_json(commands)
     files[".baseline/baseline.json"] = dump_json({"version": VERSION, "profiles": [], "managed": MANAGED})
     return files
@@ -566,7 +1168,7 @@ def need_core(command, target):
 def cmd_init(args):
     target = Path(args.path)
     need_core("init", target)
-    files = core_files(DEFAULT_COMMANDS)
+    files = core_files(DEFAULT_COMMANDS, remote_repo(cwd=target)[0])
     links = symlinks(target, (*files, ".gitignore", ".agents"))
     if links:
         sys.exit("init: symlink는 따라가지 않는다: " + ", ".join(links))
@@ -776,7 +1378,7 @@ def migrate_plan(target):
     blocks, notes, writes = [], [], {}
     if (target / ".baseline").exists() or (target / ".baseline").is_symlink():
         return [".baseline/: 이미 v2다. upgrade로 판을 올린다"], notes, writes, None
-    files = core_files(DEFAULT_COMMANDS)
+    files = core_files(DEFAULT_COMMANDS, remote_repo(cwd=target)[0])
     links = symlinks(target, (*files, ".gitignore"))
     if links:
         hint = ". CLAUDE.md는 지우면 migrate가 `@AGENTS.md` 파일로 만든다" if any(
@@ -883,7 +1485,7 @@ def migrate_plan(target):
             blocks.append(f"{rel}: 프로젝트 내용이 있다. 덮어쓰면 잃으니 손으로 옮기거나 지운 뒤 다시 migrate한다")
         else:
             notes.append(f"{rel}: 이미 있어 둔다. core/{rel}과 손으로 합친다"
-                         + ("(훅의 --sha256은 .baseline/baseline.py의 해시와 같아야 한다)" if rel == ".claude/settings.json" else ""))
+                         + ("(훅의 --sha256은 .baseline/baseline.py의 해시, --repo는 origin의 owner/name이어야 한다)" if rel == ".claude/settings.json" else ""))
     blocks += [f"{rel}: 쓸 내용이 {MAX_READ}바이트를 넘는다. check가 읽지 못하니 줄인 뒤 다시 migrate한다"
                for rel, data in writes.items() if len(data) > MAX_READ]
     for rel in ("AGENTS.md", "REVIEW.md"):
@@ -1297,20 +1899,31 @@ def is_sensitive(path, patterns):
                    for p in patterns))
 
 
-def is_doc(path):
-    """POLICY §3: only listed doc paths grade 문서. Callers also rule out sensitive paths (base REVIEW.md)."""
-    low = path.casefold()
-    *folders, name = parts = low.split("/")
+def is_plain_path(path):
     # Dot folders hold tool settings; `~`, a trailing dot or space can name another file on Windows.
-    plain = (path.isascii() and path.isprintable() and "\\" not in path
-             and not any(part.startswith(".") or "~" in part or part.endswith((".", " ")) for part in parts))
+    return (path.isascii() and path.isprintable() and "\\" not in path
+            and not any(part.startswith(".") or "~" in part or part.endswith((".", " ")) for part in path.casefold().split("/")))
+
+
+def is_doc(path, anywhere=False):
+    """POLICY §3: only listed doc paths grade 문서. Callers also rule out sensitive paths (base REVIEW.md).
+
+    anywhere: any plain markup file at the root counts, listed or not (GLOSSARY.md, NOTICES.md). A deeper one can be code
+    (a prompt a build compiles in), so it is not. Instructions, skills, prompts, docs/agents and managed files never do."""
+    low = path.casefold()
+    *folders, name = low.split("/")
     # docs/agents/ holds skill settings, so even a README there is not a doc.
-    listed = folders[:2] != ["docs", "agents"] and (name.startswith(("readme", "changelog", "contributing"))
+    listed = folders[:2] != ["docs", "agents"] and (name.startswith(("readme", "changelog", "contributing")) or anywhere and not folders
                                                     or folders == ["changelog.d"] or folders[:1] == ["docs"])
     instructions = {n.casefold() for n in INSTRUCTIONS} | {r.rsplit("/", 1)[-1].casefold() for r in OTHER_INSTRUCTIONS}
     instruction = name in instructions or any(fnmatch.fnmatchcase(name, p) for p in ("agent*.md", "claude*.md", "gemini*.md"))
-    return (plain and listed and name.endswith(DOC_SUFFIXES) and not instruction and name != "skill.md"
+    return (is_plain_path(path) and listed and name.endswith(DOC_SUFFIXES) and not instruction and name != "skill.md"
             and low not in {m.casefold() for m in MANAGED} and "prompts" not in folders and "skills" not in folders)
+
+
+def needs_no_review(path):
+    """POLICY §3: markup docs (listed or not) and binary assets, which an easy PR may be made of. Callers rule out sensitive paths first."""
+    return is_doc(path, anywhere=True) or (is_plain_path(path) and asset_key(path) is not None)
 
 
 def outside(data):
@@ -1448,11 +2061,18 @@ def pristine_block_file(rel, version, want):
     return data
 
 # Only the managed hook's pin: a project hook with the same arguments keeps its own hash (#299).
-PIN = re.compile(rb'("\$\{CLAUDE_PROJECT_DIR\}/\.claude/hooks/allow_enqueue\.py",\s*"--sha256",\s*")[0-9a-f]{64}"')
+PIN = re.compile(rb'("\$\{CLAUDE_PROJECT_DIR\}/\.claude/hooks/allow_enqueue\.py",(\s*)"--sha256",\s*")[0-9a-f]{64}"'
+                 rb'(,\s*"--repo",\s*"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+")?')
 
 
-def pin_settings(data, pin):
-    return PIN.sub(b'\\g<1>' + pin.encode() + b'"', data)
+def pin_settings(data, pin, repo=None):
+    """The managed hook pinned to pin. An existing --repo stays: the origin is the agent's to change, so it only
+    fills a missing one (owner/name), and the diff shows it."""
+    def sub(match):
+        tail = match.group(3) or (b"" if repo is None else
+                                  b"," + match.group(2) + b'"--repo",' + match.group(2) + b'"' + repo.encode() + b'"')
+        return match.group(1) + pin.encode() + b'"' + tail
+    return PIN.sub(sub, data)
 
 
 def unique_keys(pairs):
@@ -1467,11 +2087,11 @@ def load_settings(data):
     return json.loads(data, object_pairs_hook=unique_keys)
 
 
-def settings_fix(data, pin, deny):
+def settings_fix(data, pin, deny, repo=None):
     """settings.json with the hook pinned to pin, OLD_ASK dropped and the missing deny lines added at the end.
     Rewritten as dump_json only when a rule changes. ValueError when the file is not an object whose
     permissions is an object with list ask and deny: a person fixes that, no rule is guessed."""
-    data = pin_settings(data, pin)
+    data = pin_settings(data, pin, repo)
     obj = load_settings(data)
     if not isinstance(obj, dict):
         raise ValueError("JSON 객체가 아니다")
@@ -1490,15 +2110,15 @@ def settings_fix(data, pin, deny):
     return dump_json(obj)
 
 
-def upgraded_settings(data, pin, deny):
+def upgraded_settings(data, pin, deny, repo=None):
     """What upgrade writes and upgrade_problem expects: settings_fix with the tag's CORE_DENY, or only the
     pin when the tag has none or the file is malformed (check then names the problem)."""
     if isinstance(deny, tuple):
         try:
-            return settings_fix(data, pin, deny)
+            return settings_fix(data, pin, deny, repo)
         except ValueError:
             pass
-    return pin_settings(data, pin)
+    return pin_settings(data, pin, repo)
 
 
 def settings_problems(root):
@@ -1524,6 +2144,9 @@ def settings_problems(root):
     missing = [rule for rule in CORE_DENY if rule not in deny]
     if missing:
         problems.append(f"{rel}: 코어 deny 줄이 없다: {', '.join(missing)}. {fix}")
+    data = read_file(root, rel)
+    if PIN.search(data) and not any(m.group(3) for m in PIN.finditer(data)) and remote_repo(cwd=root)[0]:
+        problems.append(f"{rel}: 허용 훅에 --repo가 없어 훅이 아무 명령도 허용하지 않는다. {fix}")
     return problems
 
 
@@ -1532,10 +2155,13 @@ def cmd_fix_settings(args):
     rel = ".claude/settings.json"
     try:
         data = read_file(root, rel)
-        new = settings_fix(data, sha256(read_file(root, ".baseline/baseline.py")), CORE_DENY)
+        new = settings_fix(data, sha256(read_file(root, ".baseline/baseline.py")), CORE_DENY, remote_repo(cwd=root)[0])
     except (OSError, ValueError) as error:
         print(f"fix-settings: {rel}: {error}", file=sys.stderr)
         return 2
+    if not any(m.group(3) for m in PIN.finditer(new)) and PIN.search(new):
+        print(f"fix-settings: {rel}: origin이 GitHub 저장소가 아니라 허용 훅의 --repo를 채우지 못했다. "
+              "훅은 아무 명령도 허용하지 않는다. origin을 고친 뒤 다시 돌린다", file=sys.stderr)
     if new == data:
         print(f"fix-settings: {rel}: 바꿀 것이 없다")
         return 0
@@ -1543,12 +2169,13 @@ def cmd_fix_settings(args):
         print(f"fix-settings: {rel}: 쓸 내용이 {MAX_READ}바이트를 넘어 쓰지 않는다", file=sys.stderr)
         return 2
     replace_file(root / rel, new)
-    print(f"fix-settings: {rel}: v1 ask 줄을 지우고 빠진 코어 deny 줄을 더했다. diff를 읽고 커밋한다")
+    print(f"fix-settings: {rel}: 훅 고정값을 맞추고 v1 ask 줄과 빠진 코어 deny 줄을 고쳤다. diff를 읽고 커밋한다")
     return 0
 
 
 def upgrade(root, tag_name):
     """Replace managed blocks, managed files and skill copies with the tag's bytes; refresh baseline.json.
+    Skill files and unedited agent copies that left the managed list are deleted.
     With the ops profile, docs/agents/ops.md takes the tag's wording and keeps its `뺀 도구:` lines."""
     match = re.fullmatch(r"v?(\d+)\.(\d+)\.(\d+)", tag_name or "")
     if not match:
@@ -1646,12 +2273,34 @@ def upgrade(root, tag_name):
         data = upgraded_ops(local, source)
         if data != local:  # before .baseline/baseline.py: a retry runs that copy, which knows only the tag's text
             writes = {OPS_PATH: data, **writes}
+    # The github profile's workflows: only a copy with the recorded version's bytes. Before .baseline/baseline.py,
+    # like ops.md: a retry runs that copy, and a copy already at the tag's bytes is left alone.
+    old_flows = embedded_assign(read_file(root, ".baseline/baseline.py"), "WORKFLOWS") or {}
+    new_flows = embedded_assign(source, "WORKFLOWS") or {}
+    for rel, want in sorted(new_flows.items()):
+        if not WORKFLOW_PATH.fullmatch(rel) or (not (root / rel).exists() and not linked(root, rel)):
+            continue
+        try:
+            have = sha256(read_file(root, rel))
+        except OSError as error:
+            print(f"upgrade: {rel}: 그대로 둔다: {error}", file=sys.stderr)
+            continue
+        if have == want:
+            continue
+        if have != old_flows.get(rel):
+            print(f"upgrade: {rel}: 판 {recorded.get('version')}의 사본과 달라 그대로 둔다. 손으로 맞춘다", file=sys.stderr)
+            continue
+        data = contents(BASELINE_REPO, "github/" + rel.rsplit("/", 1)[1], sha)
+        if data is None or sha256(data) != want:
+            raise OSError(f"github/{rel.rsplit('/', 1)[1]}: 태그 {tag}의 기록과 다르다")
+        writes = {rel: data, **writes}
     settings = ".claude/settings.json"
     touch_settings = (root / settings).exists() or linked(root, settings)
     skill_names = sorted({rel[len(SKILLS):].split("/")[0]
                           for rel in list(managed) + list(recorded["managed"]) if rel.startswith(SKILLS)})
+    stale_agents = sorted(rel for rel in recorded["managed"] if rel.startswith(AGENT_COPIES) and rel not in managed)
     targets = (list(writes) + [".baseline/baseline.json"] + ([settings] if touch_settings else [])
-               + [SKILLS + name for name in skill_names])
+               + [SKILLS + name for name in skill_names] + stale_agents)
     links = [rel for rel in targets if linked(root, rel)]
     if links:
         raise OSError("symlink는 따라가지 않는다: " + ", ".join(links))
@@ -1661,7 +2310,7 @@ def upgrade(root, tag_name):
     if touch_settings:  # the tag's CORE_DENY: rules this copy does not know yet still arrive
         deny = embedded_assign(source, "CORE_DENY")
         local = read_file(root, settings)
-        writes[settings] = upgraded_settings(local, sha256(source), deny)
+        writes[settings] = upgraded_settings(local, sha256(source), deny, remote_repo(cwd=root)[0])
     big = sorted(rel for rel, data in writes.items() if len(data) > MAX_READ)
     if big:  # check could not read them
         raise OSError(f"쓸 내용이 {MAX_READ}바이트를 넘는다: " + ", ".join(big))
@@ -1684,6 +2333,20 @@ def upgrade(root, tag_name):
     if link == "missing":
         make_agents_link(root)
         print(f"upgrade: {AGENTS_SKILLS} -> {AGENTS_LINK}")
+    for rel in stale_agents:  # an agent copy that left the managed list: delete it only while it is the recorded bytes
+        if not (root / rel).exists():
+            continue
+        want = recorded["managed"][rel].get("sha256") if isinstance(recorded["managed"][rel], dict) else None
+        try:
+            same = want is not None and sha256(read_file(root, rel)) == want
+        except OSError as error:
+            print(f"upgrade: {rel}: 그대로 둔다: {error}", file=sys.stderr)
+            continue
+        if same:
+            (root / rel).unlink()
+            print(f"upgrade: {rel} 삭제")
+        else:
+            print(f"upgrade: {rel}: 관리 목록에서 빠졌지만 고쳐져 있어 그대로 둔다. 손으로 지운다", file=sys.stderr)
     # After every other write, so a failure does not record a version the tree does not match.
     path = root / ".baseline/baseline.json"
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -1700,9 +2363,9 @@ def cmd_upgrade(args):
         return 2
 
 
-def upgrade_problem(paths, old, new):
+def upgrade_problem(paths, old, new, repo=None):
     """None when every changed path holds the bytes recorded by the baseline tag that the PR's
-    baseline.json names. old/new read a path at base/head."""
+    baseline.json names. old/new read a path at base/head; repo is the base repository, as upgrade pins it."""
     try:
         before, after = json.loads(old(".baseline/baseline.json") or b""), json.loads(new(".baseline/baseline.json") or b"")
     except ValueError:
@@ -1736,7 +2399,7 @@ def upgrade_problem(paths, old, new):
             same = data == want[path]
         elif path == ".claude/settings.json" and data is not None and old(path) is not None:
             deny = embedded_assign(source, "CORE_DENY")
-            same = data == upgraded_settings(old(path), sha256(source), deny)
+            same = data == upgraded_settings(old(path), sha256(source), deny, repo)
         elif path in managed and data is not None and kind_of(path, managed) != "seed_sha256":
             (kind, hash_), = managed[path].items()
             if kind == "prefix_sha256":
@@ -1764,6 +2427,13 @@ def upgrade_problem(paths, old, new):
         elif data is None and path.startswith(SKILLS):
             name = path[len(SKILLS):].split("/")[0]
             same = name in skill_names and path not in managed
+        elif data is None and path.startswith(AGENT_COPIES):  # upgrade deletes only the recorded bytes
+            old_spec = old_managed.get(path)
+            old_hash = old_spec.get("sha256") if isinstance(old_spec, dict) else None
+            old_data = old(path) if path not in managed and isinstance(old_hash, str) else None
+            same = old_data is not None and sha256(old_data) == old_hash
+        elif WORKFLOW_PATH.fullmatch(path):  # upgrade may swap it for the tag's, but a workflow is the owner's to merge
+            return f"{path}: workflow는 upgrade 예외에 들지 않는다. 소유자가 병합한다"
         else:
             same = False
         if not same:
@@ -1829,17 +2499,32 @@ def dependabot_problem(repo, pr, fork, files):
     return None
 
 
+# The same pattern is in core/.claude/hooks/allow_enqueue.py: keep the two in step.
+GITHUB_REMOTE = re.compile(r"github\.com[:/]([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+?)(?:\.git)?/?$")
+
+
+def remote_repo(remote="origin", cwd=None):
+    """(owner/name of the GitHub repository the remote names or None, its URL).
+    No system git config, as the allow hook reads it: the two must see the same URL."""
+    try:
+        url = subprocess.run(["git", "remote", "get-url", remote], cwd=cwd, capture_output=True, text=True,
+                             env=dict(os.environ, GIT_CONFIG_NOSYSTEM="1"), timeout=15).stdout.strip()
+    except (OSError, subprocess.TimeoutExpired):
+        return None, ""
+    match = GITHUB_REMOTE.search(url)
+    return (match.group(1) if match else None), url
+
+
 def pr_target(pr, remote):
     match = re.fullmatch(r"https://github\.com/([\w.-]+/[\w.-]+)/pull/(\d+)/?", pr)
     if match:
         return match.group(1), match.group(2)
     if not pr.isdigit():
         raise ValueError("PR은 번호나 https://github.com/<owner>/<repo>/pull/<번호>다")
-    url = subprocess.run(["git", "remote", "get-url", remote], capture_output=True, text=True).stdout.strip()
-    match = re.search(r"github\.com[:/]([\w.-]+/[\w.-]+?)(?:\.git)?/?$", url)
-    if not match:
+    repo, url = remote_repo(remote)
+    if not repo:
         raise ValueError(f"remote {remote}가 GitHub 저장소가 아니다: {url!r}")
-    return match.group(1), pr
+    return repo, pr
 
 
 def preflight(repo, number, remote):
@@ -1912,15 +2597,18 @@ def preflight(repo, number, remote):
         if "REVIEW.md" in paths and set(patterns) - set(sensitive_patterns(new("REVIEW.md"))):
             reasons.append("「민감한 파일」 경로를 지웠다: REVIEW.md")
         exceptions = []
-        if reasons and ".baseline/baseline.json" in paths:
-            exceptions.append(("upgrade", upgrade_problem(paths, old, new)))
+        if reasons and not links and ".baseline/baseline.json" in paths:
+            exceptions.append(("upgrade", upgrade_problem(paths, old, new, repo)))
         if reasons and pr["user"]["login"] == BOT:
             exceptions.append(("Dependabot", dependabot_problem(repo, pr, fork, files)))
         passed = [name for name, problem in exceptions if problem is None and not links]
         if passed:
             report["grade"], reasons = "쉬움", [f"{passed[0]} 예외"]
         else:
-            report["grade"] = "어려움" if reasons else "문서" if all(map(is_doc, paths)) else "쉬움"
+            logic = sorted(p for p in paths if not needs_no_review(p))
+            report["grade"] = "어려움" if reasons else "문서" if all(map(is_doc, paths)) else "쉬움" if not logic else "어려움"
+            if not reasons:
+                reasons += [f"검토 불필요 목록(문서·바이너리 에셋)에 없는 파일: {p}" for p in logic]
             reasons += [f"{name} 예외 아님: {problem}" for name, problem in exceptions]
         report["reasons"] = reasons
         report["review_tier"] = REVIEW_TIERS[report["grade"]]
@@ -1998,11 +2686,15 @@ def review_fields(body):
     return fields
 
 
-def findings_block(body, relax=False, required=False):
+OWNER_ITEM = re.compile(r"\[소유자 판단\] P1:")  # a hard PR's P1 left to the owner (POLICY §3): not 예, not 아니요
+
+
+def findings_block(body, relax=False, required=False, owner=False):
     """(blocks, soft): whether the 「남은 지적」 keeps the PR from merging, and the items that print but do not.
 
     Only `- [Spec|Standards] P2:` items do not block (REVIEW.md: P2 is a suggestion). With relax (a hard PR whose later
-    commits all carry a 재리뷰 예외, POLICY §5) `P1` items do not block either. P0, 보안 지적, 외부 리뷰 미판정 and
+    commits all carry a 재리뷰 예외, POLICY §5) `P1` items do not block either. With owner (hard PRs only, which the
+    owner merges) `- [소유자 판단] P1:` items do not block: the caller reports them as 소유자 판단 대기. P0, 보안 지적, 외부 리뷰 미판정 and
     items without a recognizable severity always do. required: a missing line blocks too. A line right after the list
     that is not the next field (or the `---` or `🤖` footer line) blocks: `보안 지적(비공개 전달)` written without `- `
     is still a finding, and so is `- [Spec] P2: 보안 지적(비공개 전달)`. Blank lines and one-line HTML comments that
@@ -2019,7 +2711,7 @@ def findings_block(body, relax=False, required=False):
     stray = bool(after) and not after[0].startswith(REPORT_FIELDS + ("---", "🤖"))  # 🤖: the tool's attribution line
     if left == "없음":
         return stray, []
-    soft = re.compile(r"\[(?:Spec|Standards)\] " + (r"P[12]:" if relax else "P2:"))
+    soft = re.compile(r"\[(?:Spec|Standards)\] " + (r"P[12]:" if relax else "P2:") + (r"|" + OWNER_ITEM.pattern if owner else ""))
     marked = any(mark in item for item in items for mark in ("보안 지적", "외부 리뷰 미판정"))  # a marker blocks at any severity
     return stray or marked or not items or not all(soft.match(item) for item in items), items
 
@@ -2148,6 +2840,7 @@ def external_reviews(repo, number, reported, reviews, settled=frozenset()):
 HAND_WRITTEN = "(Review 칸은 손으로 쓰지 않고 `review-report`로 쓴다)"
 BOT_REVIEW = "coderabbit"  # shortcut: the check's name is matched, not its app id (not checked against the app's docs)
 BOT_WAIT = timedelta(minutes=15)  # a bot review running longer than this is no longer waited for
+CROSS_WAIT = timedelta(minutes=30)  # a cross-family review app silent this long after the ask has failed (POLICY §3)
 # A bot's own status notice (review skipped, rate limit) holds no finding. The first marker is read from a real
 # comment (2026-11-29); the second is from memory and not confirmed.
 BOT_NOTICE = re.compile(r"<!-- This is an auto-generated comment: (?P<why>skip review|rate limited) by coderabbit\.ai -->")
@@ -2248,9 +2941,10 @@ def cmd_review_status(args):
         issue_comments = pages(f"repos/{repo}/issues/{number}/comments")
         node = None if os.environ.get("CLAUDE_CODE_REMOTE") == "true" else gh_graphql(  # the proxy blocks GraphQL
             PR_QUERY, owner=repo.split("/")[0], name=repo.split("/")[1], number=int(number))["repository"]["pullRequest"]
-        crossed = cross_reviews_on(head, issue_comments, reviews)
-        failed = cross_failed_on(head, issue_comments, reviews)
-        crossed = {app: how for app, how in crossed.items() if app not in failed}  # a failed app is not counted (POLICY §3)
+        commits = pages(f"repos/{repo}/pulls/{number}/commits")  # preflight refused 250 or more
+        shas = {c["sha"] for c in commits}
+        crossed, failed = cross_counted(head, shas, issue_comments, reviews)  # a failed app is not counted (POLICY §3)
+        earlier = cross_earlier(head, shas, issue_comments, reviews)
         fields = review_fields(pr.get("body") or "")
         grade = max(report["grade"], fields["등급"] if fields["등급"] in GRADES else "문서", key=GRADES.index)
         reported, extra = fields["리뷰한 head"], None  # extra: the commits after the reviewed head (POLICY §5 exception check below)
@@ -2281,17 +2975,49 @@ def cmd_review_status(args):
         left.append("draft PR이다. 리뷰를 맡길 준비가 되면 ready로 바꾼다")
     if blocked:
         left.append("사람의 변경 요청이 남아 있다: " + ", ".join(blocked))
-    heard = cross_heard_on(head, issue_comments, reviews)
-    for app in sorted(failed):
-        notes.append(f"다른 모델 패밀리 리뷰({app})가 이 head에서 실패했거나 요청한 지 15분이 넘도록 답이 없다. 세지 않는다. 다음 순서의 앱을 `cross-review`로 부를 수 있다(POLICY §3)")
-    for app in sorted(set(crossed) - heard):  # POLICY §3: the app gets the bots' wait limit and never holds the PR
+    heard, wait = cross_heard_on(head, issue_comments, reviews), int(CROSS_WAIT.total_seconds() // 60)
+    for app, sha, cid, state in earlier:  # POLICY §3: an app asked on an earlier head counts for the PR; never blocks
+        said = f"다른 모델 패밀리 리뷰({app})를 앞 head {sha[:7]}에 요청했다(표시 댓글 {cid}): "
+        if state in ("실패", "무응답") and app in crossed:  # the same app answered on another head: it counts there
+            notes.append(said + f"이 head에서는 {'실패했다' if state == '실패' else f'{wait}분 안에 답이 없었다'}. "
+                         f"이 PR의 리뷰로 센다({crossed[app]}). 다른 앱을 부르지 않는다(POLICY §3)")
+            continue
+        notes.append(said + {
+            "완료": "끝났다. 이 PR의 리뷰로 센다. 뒤 커밋은 소유자가 diff로 본다. 다시 부르지 않는다",
+            "대기": f"요청한 지 {wait}분 안이다. 이 PR의 리뷰로 센다. 기다리되 막지 않는다. 다시 부르지 않는다",
+            "실패": "실패했다. 세지 않는다. 다음 순서의 앱을 지금 head에 `cross-review`로 부를 수 있다",
+            "무응답": f"{wait}분이 넘도록 끝나지 않았다(진행 중에 멈췄거나 답이 없다). 실패로 보고 세지 않는다. "
+                    "다음 순서의 앱을 지금 head에 `cross-review`로 부를 수 있다"}[state] + "(POLICY §3)")
+    for app in sorted(failed - {app for app, _, _, _ in earlier}):
+        notes.append(f"다른 모델 패밀리 리뷰({app})가 이 head에서 실패했거나 요청한 지 {wait}분이 넘도록 답이 없다. 세지 않는다. "
+                     "다음 순서의 앱을 `cross-review`로 부를 수 있다(POLICY §3)")
+    for app in sorted({app for app, _ in cross_marks_on(head, issue_comments)} - heard - failed):  # never holds the PR
         notes.append(f"다른 모델 패밀리 리뷰({app})를 이 head에 요청했고 앱 리뷰가 아직 없다. 요청한 지 "
-                     f"{int(BOT_WAIT.total_seconds() // 60)}분 안이면 기다린다. 넘도록 답이 없으면 실패로 보고 다음 순서 앱을 같은 head에 "
+                     f"{wait}분 안이면 기다린다. 넘도록 답이 없으면 실패로 보고 다음 순서 앱을 지금 head에 "
                      "`cross-review`로 부른다. 쓸 수 있는 앱을 다 썼을 때만 「외부 리뷰 판정」에 "
                      "「다른 회사 모델 리뷰 없음: <이유>」를 적는다. 막지 않는다")
     if len(crossed) > 1:
-        left.append("다른 모델 패밀리 리뷰가 head에 둘 이상이다: " + ", ".join(f"{app}({how})" for app, how in sorted(crossed.items()))
-                    + ". head마다 앱 하나만 `cross-review`로 부른다(POLICY §3)")
+        left.append("다른 모델 패밀리 리뷰가 이 PR에 둘 이상이다: " + ", ".join(f"{app}({how})" for app, how in sorted(crossed.items()))
+                    + ". PR마다 앱 하나만 `cross-review`로 부른다(POLICY §3)")
+    if grade == "어려움":  # POLICY §3: a reviewer of an implementer's family needs a review app or the 「없음」 line
+        lines = section((pr.get("body") or "").encode("utf-8"), "Review")
+        none_line = has_no_cross_reason(lines)
+        families = implementation_families(commits, lines)
+        known, whole = set().union(*(f for f in families if f)), all(families)  # whole: cmd_cross_review's rule
+        reviewer = reviewer_family(lines)
+        if reviewer is None or not whole:
+            notes.append("리뷰어나 구현자의 모델 패밀리를 알 수 없다(Review 칸 「리뷰한 모델」이나 커밋 trailer에서 가리지 못했다). "
+                         "막지 않는다(POLICY §3)")
+        elif reviewer in known and not crossed and not none_line:
+            left.append(f"리뷰어의 모델 패밀리({reviewer})가 구현자 패밀리와 같은데 이 PR에 다른 모델 패밀리 리뷰 앱이 없다. "
+                        "남은 첫 앱을 `cross-review`로 부르거나, 쓸 수 있는 앱을 다 썼으면 「외부 리뷰 판정」에 "
+                        "「다른 회사 모델 리뷰 없음: <이유>」를 적는다(POLICY §3)" + HAND_WRITTEN)
+        if none_line:
+            asked = {app for sha in cross_pr_heads(head, shas, issue_comments) for app, _ in cross_marks_on(sha, issue_comments)}
+            unasked = [app for app, (f, _, _, _) in CROSS_APPS.items() if f not in known and app not in asked | set(crossed) | failed]
+            if unasked:
+                notes.append("「다른 회사 모델 리뷰 없음」이 적혀 있는데 이 PR에서 아직 부르지 않은 앱이 있다: " + ", ".join(unasked)
+                             + ". 설치되지 않았거나 쓸 수 없는 앱이면 이유에 적는다. 막지 않는다(POLICY §3)")
     print(f"review-status: {repo}#{number} head {head} 등급 {grade}")
     if runs:
         # The bot edits an old comment into a notice too: the notice updated last says why there was no review.
@@ -2320,7 +3046,7 @@ def cmd_review_status(args):
     for cid, path, line, login, url in threads:
         print(f"  댓글 {cid} {show(path)}:{line} {show(login)} {url}".rstrip())
     if threads:
-        left.append("열린 스레드가 있다. 판정마다 `review-report <PR> --file <파일> --thread "
+        left.append("열린 스레드가 있다. 판정마다 `review-report <PR> --file <git rev-parse --git-path baseline-review.md가 출력한 경로> --thread "
                     f"{threads[0][0]}=<판정>`(판정한 스레드마다 `--thread`를 더한다)으로 답하고 해결한다")
     if grade == "문서":
         print("Review 칸: 문서 등급이라 필요 없다")
@@ -2361,18 +3087,24 @@ def cmd_review_status(args):
                 return 2
             if late:
                 left.append("리뷰 보고 뒤의 판정하지 않은 외부 리뷰: " + ", ".join(late))
-    blocks, soft = findings_block(pr.get("body") or "", covered, grade == "쉬움")
+    blocks, soft = findings_block(pr.get("body") or "", covered, grade == "쉬움", grade == "어려움")
+    owner = [] if blocks else [item for item in soft if OWNER_ITEM.match(item)]
     if blocks:
         left.append("Review 칸의 「남은 지적」이 「남은 지적: 없음」 한 줄이 아니다(막지 않는 지적 P2"
-                    + (", 재리뷰 예외가 덮은 P1" if covered else "") + "뿐인 목록도 아니다). 고친 뒤 `review-report`로 다시 쓴다" + HAND_WRITTEN)
-    elif soft:
-        notes.append(f"「남은 지적」에 막지 않는 지적이 {len(soft)}개 있다(P2는 개선 제안이다. 재리뷰 예외가 덮은 P1은 소유자가 diff로 고쳤는지 본다)")
+                    + (", 재리뷰 예외가 덮은 P1" if covered else "") + (", 어려움 PR의 `[소유자 판단] P1`" if grade == "어려움" else "")
+                    + "뿐인 목록도 아니다). 고친 뒤 `review-report`로 다시 쓴다" + HAND_WRITTEN)
+    elif len(soft) > len(owner):
+        notes.append(f"「남은 지적」에 막지 않는 지적이 {len(soft) - len(owner)}개 있다(P2는 개선 제안이다. 재리뷰 예외가 덮은 P1은 소유자가 diff로 고쳤는지 본다)")
     for note in notes:
         print(f"알림: {note}")
-    print("병합 준비: " + ("예" if not left else "아니요"))
+    print("병합 준비: " + ("아니요" if left else "소유자 판단 대기" if owner else "예"))
     for item in left:
         print(f"  - {show(item)}")
-    return 1 if left else 0
+    if owner and not left:  # POLICY §3: the owner decides these, reads the diff and merges; the session reports this state
+        print(f"  소유자가 판단할 지적(리뷰한 head {show(reported)}" + (f", 뒤 커밋은 `git diff {show(reported)}..{head}`" if reported != head else "") + "):")
+        for item in owner:
+            print(f"  - {show(item)}")
+    return 1 if left or owner else 0
 
 
 # The cross-family review apps in priority order (POLICY §3): app -> (family, trigger, bot login, efforts below the top one).
@@ -2388,7 +3120,7 @@ CROSS_MARK = re.compile(r"<!-- baseline:cross-review head=([0-9a-f]{40}) app=(\w
 # Model families, read only from model names and session links in commit trailers (not the message text, which may
 # name an app it is about, nor email domains or the author, whose names may be a person's). A trailer from a bot,
 # Cursor or Grok Build without a model name leaves the family unknown.
-FAMILY_SIGNS = {"anthropic": re.compile(r"\bclaude(?:-|\s+(?:opus|sonnet|haiku|fable)\b)|claude\.ai/", re.I),
+FAMILY_SIGNS = {"anthropic": re.compile(r"\bclaude(?:-|\s+(?:opus|sonnet|haiku|fable|mythos)\b)|claude\.ai/", re.I),
                 "openai": re.compile(r"\bgpt-|\bcodex\b|chatgpt\.com/codex", re.I),
                 "google": re.compile(r"\bgemini\b", re.I),
                 "xai": re.compile(r"\bgrok[\s-]*\d", re.I)}
@@ -2409,6 +3141,47 @@ def commit_families(commit):
     return None if (tool or bot) and not families else families
 
 
+def implementation_families(commits, review_lines):
+    """Read implementation families after excluding the reviewer's named fix commits (POLICY §3)."""
+    fixes = [i for i, line in enumerate(review_lines) if line.startswith("고친 것:")]
+    recorded = (itertools.takewhile(lambda line: line.startswith(REVIEW_FIX_FIELD), review_lines[fixes[0] + 1:])
+                if len(fixes) == 1 else ())
+    reviewed_fixes = {line[len(REVIEW_FIX_FIELD):].strip() for line in recorded}
+    families = [(commit["sha"], commit_families(commit)) for commit in commits]
+    implementers = [models for sha, models in families if sha not in reviewed_fixes or len(models or ()) != 1]
+    return implementers or [models for _, models in families]
+
+
+NO_CROSS = re.compile(r"(?:[-*] )?다른 회사 모델 리뷰 없음:\s*(\S.*)")
+
+
+def has_no_cross_reason(lines):
+    """Whether the Review section's one 「외부 리뷰 판정」 field gives a reason why no app reviewed (POLICY §3)."""
+    field = "외부 리뷰 판정:"
+    starts = [i for i, line in enumerate(lines) if line.startswith(field)]
+    if len(starts) != 1:
+        return False
+    at = starts[0]
+    boundary = REPORT_FIELDS + ("---", "🤖", "<!--", "```", "~~~")
+    rest = itertools.takewhile(lambda line: not line.startswith(boundary), lines[at + 1:])
+    for line in itertools.chain((lines[at][len(field):].lstrip(),), rest):
+        match = NO_CROSS.fullmatch(line)
+        if not match:
+            continue
+        reason = match[1].strip().strip("`*_'\"‘’“”「」").strip()
+        if reason and reason != "<이유>":
+            return True
+    return False
+
+
+def reviewer_family(lines):
+    """The model family of the Review section's one 「리뷰한 모델」 line (lines: section(body, "Review")), read with the
+    commit trailers' FAMILY_SIGNS. None: no line, two lines, or not exactly one family named."""
+    found = [line for line in lines if line.startswith("리뷰한 모델:")]
+    families = {f for f, sign in FAMILY_SIGNS.items() if len(found) == 1 and sign.search(found[0])}
+    return families.pop() if len(families) == 1 else None
+
+
 # Apps that answer with a state comment (Codex when it has no findings; the claude-review workflow always, because
 # its review is a tracking comment): app -> (pattern, login that writes it). Both carry {"code_review": {"commit_sha", "status"}}.
 STATE_COMMENTS = {"codex": (re.compile(r"<!-- codex-review-state:v1 (\{.*?\}) -->", re.S), CROSS_APPS["codex"][2]),
@@ -2419,6 +3192,13 @@ def state_comment_apps(head, comments, status):
     """{app: what shows it} of the apps whose bot comment holds a state JSON naming the full head with this
     code review status (completed or failed). Only the writing login's comments count."""
     found = {}
+    for app, c in state_comments(head, comments, status):
+        found.setdefault(app, f"댓글 {c.get('id')}")
+    return found
+
+
+def state_comments(head, comments, status):
+    """(app, comment) of each app bot comment that holds a state JSON naming the full head with this status."""
     for c in comments:
         for app, (pattern, bot) in STATE_COMMENTS.items():
             if (c.get("user") or {}).get("login") != bot:
@@ -2429,8 +3209,7 @@ def state_comment_apps(head, comments, status):
                 except (ValueError, AttributeError):
                     continue
                 if isinstance(review, dict) and review.get("commit_sha") == head and review.get("status") == status:
-                    found.setdefault(app, f"댓글 {c.get('id')}")
-    return found
+                    yield app, c
 
 
 def cross_heard_on(head, comments, reviews):
@@ -2440,6 +3219,19 @@ def cross_heard_on(head, comments, reviews):
     return heard | set(state_comment_apps(head, comments, "completed"))
 
 
+def cross_answer_times(head, comments, reviews):
+    """{app: the earliest time it answered head, or None}: its bot's review of head (submitted_at), or a state comment
+    completed for head (updated_at: the app edits it from running to completed). None: no answer has a readable time."""
+    found = {}
+    answers = [(app, r.get("submitted_at")) for r in reviews for app, (_, _, bot, _) in CROSS_APPS.items()
+               if r.get("commit_id") == head and (r.get("user") or {}).get("login") == bot]
+    answers += [(app, c.get("updated_at") or c.get("created_at")) for app, c in state_comments(head, comments, "completed")]
+    for app, at in answers:
+        at, was = parse_time(at), found.get(app)
+        found[app] = at if was is None else was if at is None else min(at, was)
+    return found
+
+
 def cross_marks_on(head, comments):
     """[(app, comment)] of the `cross-review` markers naming head. Markers count only in comments by OWNER, MEMBER or
     COLLABORATOR, the same rule enqueue.yml applies to /enqueue."""
@@ -2447,18 +3239,93 @@ def cross_marks_on(head, comments):
             for mark in CROSS_MARK.finditer(c.get("body") or "") if mark[1] == head and mark[2] in CROSS_APPS]
 
 
-def cross_failed_on(head, comments, reviews, now=None):
-    """The apps that failed on head and gave no review of it: a state comment says so (e.g. a usage limit), or the app
-    was asked BOT_WAIT or more ago and has neither a review nor a state comment (missing or blocked).
-    A silent app stays failed even if it answers late, once a later app in priority has a marker on head.
-    POLICY §3: the next app in priority may be asked on the same head and a failed one is not counted."""
+# shortcut: this wording is matched as seen in minjunkim-labs/repo-baseline#401 (2026-12-10); if it changes, the 30-minute silence rule still
+# fails the app, so match the new wording only when waiting that long hurts. The full sentence, not the bare phrase:
+# the bot's own summary of a PR may quote "daily quota limit".
+GEMINI_QUOTA = re.compile(r"you have reached your daily quota limit", re.I)
+
+
+def gemini_quota_on(head, comments):
+    """{"gemini"} when its bot posted the daily quota warning CROSS_WAIT or less after a gemini marker on head, else set().
+    The warning names no commit, so only its time ties it to the ask; one posted before the ask does not count."""
+    bot = CROSS_APPS["gemini"][2]
+    warned = [parse_time(c.get("created_at")) for c in comments
+              if (c.get("user") or {}).get("login") == bot and GEMINI_QUOTA.search(c.get("body") or "")]
+    asked = (parse_time(c.get("created_at")) for app, c in cross_marks_on(head, comments) if app == "gemini")
+    return {"gemini"} if any(a and w and a <= w <= a + CROSS_WAIT for a in asked for w in warned) else set()
+
+
+def cross_said_failed(head, comments):
+    """The apps that said they failed on head: a failed state comment, or Gemini's daily quota warning."""
+    return set(state_comment_apps(head, comments, "failed")) | gemini_quota_on(head, comments)
+
+
+def cross_failed_on(head, comments, reviews, now=None, pr_marks=None):
+    """The apps that failed on head and gave no review of it: a state comment says so (e.g. a usage limit), Gemini's
+    daily quota warning came within CROSS_WAIT after its ask (gemini_quota_on), or the app
+    was asked CROSS_WAIT or more ago and did not answer within CROSS_WAIT of the ask (missing, blocked or stuck
+    running; an answer with no readable time is not in time). Once a later app in priority has a marker on the PR
+    (pr_marks: [(app, comment)] of every head of the PR; head's own markers when not given), such a silent app stays
+    failed even if it answers late, and a Gemini that got the quota warning stays failed whenever it answers. Any
+    other answer in time is never overridden by a later marker.
+    POLICY §3: the next app in priority may be asked and a failed one is not counted."""
     now = now or datetime.now(timezone.utc)
-    marks = cross_marks_on(head, comments)
-    silent = {app for app, c in marks
-              if parse_time(c.get("created_at")) is not None and now - parse_time(c.get("created_at")) >= BOT_WAIT}
+    marks, answered = cross_marks_on(head, comments), cross_answer_times(head, comments, reviews)
+
+    def silent(app, asked):
+        return asked is not None and now - asked >= CROSS_WAIT and (answered.get(app) is None or answered[app] > asked + CROSS_WAIT)
+    silent = {app for app, c in marks if silent(app, parse_time(c.get("created_at")))}
     order = list(CROSS_APPS)
-    passed = {app for app in silent if any(order.index(o) > order.index(app) for o, _ in marks)}
-    return ((set(state_comment_apps(head, comments, "failed")) | silent) - cross_heard_on(head, comments, reviews)) | passed
+    quota = gemini_quota_on(head, comments)
+    passed = {app for app in silent | quota if any(order.index(o) > order.index(app) for o, _ in (pr_marks or marks))}
+    said = set(state_comment_apps(head, comments, "failed")) | quota
+    return ((said | silent) - cross_heard_on(head, comments, reviews)) | passed
+
+
+def cross_pr_heads(head, shas, comments):
+    """head, then the earlier heads of the PR that a `cross-review` marker names. shas: the PR's commits. A marker
+    naming any other sha (a foreign one, or a head a force-push dropped) is ignored."""
+    named = (mark[1] for c in comments for mark in CROSS_MARK.finditer(c.get("body") or ""))
+    return [head] + [sha for sha in dict.fromkeys(named) if sha != head and sha in shas]
+
+
+def cross_earlier(head, shas, comments, reviews, now=None):
+    """[(app, sha, comment id, state)] of the markers on earlier heads of the PR: cross_failed_on, plus a failed state
+    comment updated after the ask on any commit of the PR.
+    state: 완료, 실패 (the app said so, on that head or, after the ask, on another commit of the PR: a push before the
+    app ran), 무응답 (no answer within CROSS_WAIT of the ask, and none at all or a later app in priority has a marker on
+    the PR), 대기 (asked less than CROSS_WAIT ago, no answer yet)."""
+    heads = cross_pr_heads(head, shas, comments)
+    pr_marks = [m for sha in heads for m in cross_marks_on(sha, comments)]
+    failures = [(app, parse_time(c.get("updated_at") or c.get("created_at")))
+                for sha in shas for app, c in state_comments(sha, comments, "failed")]
+    found = []
+    for sha in heads[1:]:
+        gone, heard = cross_failed_on(sha, comments, reviews, now, pr_marks), cross_heard_on(sha, comments, reviews)
+        said = cross_said_failed(sha, comments)
+        for app, c in cross_marks_on(sha, comments):
+            asked = parse_time(c.get("created_at"))
+            later = asked is not None and any(a == app and at is not None and at >= asked for a, at in failures)
+            found.append((app, sha, c.get("id"), ("실패" if app in said or later else "무응답") if app in gone
+                          else "완료" if app in heard else "실패" if later else "대기"))
+    return found
+
+
+def cross_counted(head, shas, comments, reviews, now=None):
+    """({app: what shows it}, failed apps): POLICY §3 counts one cross-family review app per PR.
+
+    An app counts when it was asked or heard on head, or asked on an earlier head of the PR and not failed there
+    (finished, or still within CROSS_WAIT): the commits after it are the owner's diff, so it is not asked again.
+    A failed app is not counted, and is skipped on every head of the PR unless it also counts."""
+    pr_marks = [m for sha in cross_pr_heads(head, shas, comments) for m in cross_marks_on(sha, comments)]
+    failed = cross_failed_on(head, comments, reviews, now, pr_marks)
+    counted = {app: how for app, how in cross_reviews_on(head, comments, reviews).items() if app not in failed}
+    for app, sha, cid, state in cross_earlier(head, shas, comments, reviews, now):
+        if state in ("완료", "대기"):
+            counted.setdefault(app, f"앞 head {sha[:7]}의 표시 댓글 {cid}")
+        else:
+            failed.add(app)
+    return counted, failed - set(counted)
 
 
 def cross_reviews_on(head, comments, reviews):
@@ -2478,9 +3345,9 @@ def cross_reviews_on(head, comments, reviews):
 
 
 def cmd_cross_review(args):
-    """POLICY §3: post the one cross-family review trigger of a hard PR's head, for the app the PR's session chose.
+    """POLICY §3: post the one cross-family review trigger of a hard PR, on its head, for the app the PR's session chose.
     It does not pick the app: it refuses any app but the first in CROSS_APPS priority whose family is not an
-    implementer's and that has not failed on this head."""
+    implementer's and that has not failed on the PR, and refuses any app once one counts on the PR (cross_counted)."""
     family, trigger, _, efforts = CROSS_APPS[args.app]
     effort = (args.effort or "").lower()
     if effort and effort == CROSS_TOP_EFFORT.get(args.app):
@@ -2504,13 +3371,13 @@ def cmd_cross_review(args):
             raise OSError("비밀값 파일 이름이 있어 판정하지 않는다")
         head = report["head"]
         pr = gh_api(f"repos/{repo}/pulls/{number}")
-        fields = review_fields(pr.get("body") or "")
+        body = pr.get("body") or ""
+        fields = review_fields(body)
         grade = max(report["grade"], fields["등급"] if fields["등급"] in GRADES else "문서", key=GRADES.index)
         commits = pages(f"repos/{repo}/pulls/{number}/commits")
-        families = [commit_families(c) for c in commits]
+        families = implementation_families(commits, section(body.encode("utf-8"), "Review"))
         comments, reviews = pages(f"repos/{repo}/issues/{number}/comments"), pages(f"repos/{repo}/pulls/{number}/reviews")
-        failed = cross_failed_on(head, comments, reviews)
-        found = {app: how for app, how in cross_reviews_on(head, comments, reviews).items() if app not in failed}
+        found, failed = cross_counted(head, {c["sha"] for c in commits}, comments, reviews)
     except (OSError, ValueError, KeyError, TypeError, AttributeError, subprocess.SubprocessError) as error:
         print(f"cross-review: 실행 실패: {error}", file=sys.stderr)
         return 2
@@ -2540,8 +3407,8 @@ def cmd_cross_review(args):
               file=sys.stderr)
         return 1
     if found:
-        print("cross-review: 달지 않는다: 이 head에 이미 다른 모델 패밀리 리뷰가 있다(head마다 앱 하나): "
-              + ", ".join(f"{app}({how})" for app, how in sorted(found.items())))
+        print("cross-review: 달지 않는다: 이 PR에 이미 다른 모델 패밀리 리뷰가 있다(PR마다 앱 하나. 앞 head에서 끝났거나 "
+              "기다리는 앱도 센다. 뒤 커밋은 소유자가 diff로 본다): " + ", ".join(f"{app}({how})" for app, how in sorted(found.items())))
         return 0
     order = [app for app, (f, _, _, _) in CROSS_APPS.items() if f not in implementers and app not in failed]
     if not order:
@@ -2550,8 +3417,8 @@ def cmd_cross_review(args):
               "「다른 회사 모델 리뷰 없음: <이유>」를 적는다", file=sys.stderr)
         return 1
     if args.app != order[0]:
-        print(f"cross-review: 달지 않는다: 우선순위상 이 head의 앱은 {order[0]}이다(순서 {' → '.join(CROSS_APPS)}, "
-              "구현자 패밀리와 이 head에서 실패한 앱은 건너뛴다, POLICY §3)", file=sys.stderr)
+        print(f"cross-review: 달지 않는다: 우선순위상 이 PR의 앱은 {order[0]}이다(순서 {' → '.join(CROSS_APPS)}, "
+              "구현자 패밀리와 이 PR에서 실패한 앱은 건너뛴다, POLICY §3)", file=sys.stderr)
         return 1
     marker = (f"<!-- baseline:cross-review head={head} app={args.app} effort={effort or '-'} "
               f"implementers={','.join(implementers)} why={json.dumps(why, ensure_ascii=False)} -->")
@@ -2621,8 +3488,9 @@ def body_problems(body, report):
             if line.startswith(f"{name}:"):
                 return bool(line[len(name) + 1:].strip()) or (i + 1 < len(lines) and re.match(r"(?:[-*]|\d+[.)]) ", lines[i + 1]))
         return False
-    return [f"PR 본문 {where}의 「{name}:」 칸이 비어 있다" for where, name in (("Summary", "완료 기준"), ("Evidence", "실행 확인"))
-            if not filled(section((body or "").encode("utf-8"), where), name)]
+    problems = [f"PR 본문 {where}의 「{name}:」 칸이 비어 있다" for where, name in (("Summary", "완료 기준"), ("Evidence", "실행 확인"))
+                if not filled(section((body or "").encode("utf-8"), where), name)]
+    return problems
 
 
 def late_external_reviews(repo, number, pr, reviews):
@@ -2677,7 +3545,7 @@ def enqueue_problems(repo, number, sha, remote, notes=None):
         ids = [str(t["comments"]["nodes"][0]["databaseId"]) for t in threads["nodes"] if not t["isResolved"] and t["comments"]["nodes"]]
         problems.append(f"해결하지 않은 리뷰 스레드 {open_threads}개" + (
             f"(스레드 첫 댓글 id: {', '.join(ids)}). 지적마다 수용·거절·범위 밖 이슈 중 하나로 판정해 "
-            f"`review-report <PR> --file <파일> --thread {ids[0]}=<판정>`으로 답하고 해결한다. 자세한 목록은 `review-status <PR>`" if ids else ""))
+            f"`review-report <PR> --file <git rev-parse --git-path baseline-review.md가 출력한 경로> --thread {ids[0]}=<판정>`으로 답하고 해결한다. 자세한 목록은 `review-status <PR>`" if ids else ""))
     problems += body_problems(pr["body"], report)
     problems += ci_problems(repo, report["head"], required_checks(repo, report["base_branch"]))
     if notes is not None:
@@ -2811,6 +3679,17 @@ def finding_items(lines):
     return items
 
 
+def asset_key(path):
+    """`png` for a.png, `png.import` for a.png.import (Godot's generated settings), else None.
+
+    A `.import` counts only behind an asset extension: the settings of a scene (`.glb.import`) can name a script to run."""
+    stem, dot, ext = path.casefold().rsplit("/", 1)[-1].rpartition(".")
+    if dot and ext == "import":
+        stem, dot, ext = stem.rpartition(".")
+        return f"{ext}.import" if dot and ext in ASSET_SUFFIXES else None
+    return ext if dot and ext in ASSET_SUFFIXES else None
+
+
 def scope_problems(text, paths):
     """Why 「검토 범위」 does not account for every changed file of the PR (paths).
 
@@ -2822,21 +3701,37 @@ def scope_problems(text, paths):
     found = SCOPE_RE.fullmatch(at[0][len("검토 범위:"):].strip().strip("`"))
     if not found:
         return ["「검토 범위」는 `<검토한 수>/<전체 수>`이고, 건너뛰었으면 ` (건너뜀: <경로> — <이유>; …)`가 붙는다. "
-                "예: `검토 범위: 6/6`. 관점·설명은 이 줄에 쓰지 않는다"]
+                "바이너리·생성 파일은 `*.png 25개 — <이유>`처럼 확장자로 묶을 수 있다(바이너리·생성 파일 확장자만). 예: `검토 범위: 6/6`. 관점·설명은 이 줄에 쓰지 않는다"]
     done, total = int(found[1]), int(found[2])
     problems = [] if total == len(paths) else [f"「검토 범위」의 전체 수 {total}가 PR의 변경 파일 수 {len(paths)}와 다르다"]
     skipped = [item.strip() for item in (found[3] or "").split(";") if item.strip()]
-    named = set()
+    named, grouped, seen = set(), 0, set()
+    items = []
     for item in skipped:
         path, arrow, reason = item.partition(" — ")
         if not arrow or not reason.strip():
             problems.append(f"「검토 범위」의 건너뜀 항목에 까닭이 없다: {item}")
+        elif group := SKIP_GROUP_RE.fullmatch(path):
+            suffix = group[1].casefold()
+            if suffix.partition(".")[0] not in ASSET_SUFFIXES:
+                problems.append(f"「검토 범위」는 `*.{group[1]}`를 묶어 건너뛸 수 없다. 바이너리·생성 파일 확장자({', '.join(sorted(ASSET_SUFFIXES))})만 묶을 수 있고, 나머지는 파일마다 경로로 적고 읽는다")
+            elif suffix in seen:
+                problems.append(f"「검토 범위」에 같은 확장자 묶음이 두 번 있다: *.{group[1]}")
+            else:
+                seen.add(suffix)
+                items.append((group, suffix))
         elif path not in paths:
             problems.append(f"「검토 범위」의 건너뜀 경로가 PR의 변경 파일이 아니다: {path}")
         else:
             named.add(path)
-    if done + len(named) != total or len(named) != len(skipped):
-        problems.append("「검토 범위」의 검토한 수와 건너뜀 경로 수를 더해도 전체 수가 되지 않는다(경로는 한 번씩)")
+    for group, suffix in items:  # a path named one by one is counted there, not again in a group
+        count = sum(1 for p in paths if p not in named and asset_key(p) == suffix)
+        if count != int(group[2]):
+            problems.append(f"「검토 범위」의 `*.{group[1]} {group[2]}개`가 PR의 변경 파일과 다르다(실제 {count}개)")
+        grouped += count
+    singles = [item for item in skipped if not SKIP_GROUP_RE.fullmatch(item.partition(" — ")[0])]
+    if done + len(named) + grouped != total or len(named) != len(singles):
+        problems.append("「검토 범위」의 검토한 수와 건너뜀 파일 수를 더해도 전체 수가 되지 않는다(경로는 한 번씩)")
     return problems
 
 
@@ -2972,6 +3867,24 @@ def docs_after_review(repo, reported, head, base):
     return None
 
 
+def owner_decision(text):
+    """(text, how many items moved): every `- [Spec|Standards] P1:` item of the 「남은 지적」 list relabeled
+    `- [소유자 판단] P1:` (POLICY §3). Nothing else changes, so the reviewed head and the rest stay the reviewer's.
+    Items marked 보안 지적 or 외부 리뷰 미판정 stay as they are: they block at any label."""
+    lines = text.split("\n")
+    at = [i for i, line in enumerate(lines) if line.startswith("남은 지적:")]
+    moved = 0
+    for i in range(at[0] + 1, len(lines)) if len(at) == 1 else ():
+        if not lines[i].strip():  # finding_items reads section() lines, which drop blank lines
+            continue
+        if not lines[i].strip().startswith(("- ", "* ")):  # stripped, as section() reads it
+            break
+        if not any(mark in lines[i] for mark in ("보안 지적", "외부 리뷰 미판정")):
+            lines[i], n = re.subn(r"\A(\s*[-*] )\[(?:Spec|Standards)\] P1:", r"\1[소유자 판단] P1:", lines[i])
+            moved += n
+    return "\n".join(lines), moved
+
+
 def exception_problems(repo, text, head, given, grade):
     """(why `review-report --exception` cannot add these lines to the report text, {full SHA: reason} to write).
 
@@ -2999,11 +3912,21 @@ def exception_problems(repo, text, head, given, grade):
     return problems, resolved
 
 
+def read_report(path):
+    """The text of a regular file with one link, checked on the open descriptor: a symlink or hard link could be another file."""
+    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW)
+    with os.fdopen(fd, "rb") as f:
+        st = os.fstat(fd)
+        if not stat.S_ISREG(st.st_mode) or st.st_nlink != 1:
+            raise ValueError(f"--file은 링크가 하나인 일반 파일이어야 한다: {path}")
+        return f.read().decode("utf-8").replace("\r\n", "\n").replace("\r", "\n")  # as text-mode open() reads
+
+
 def cmd_review_report(args):
     """Write the `## Review` section last: thread replies and resolutions first, so the report is the latest record."""
     try:
-        if bool(args.file) == bool(args.exception):
-            raise ValueError("--file과 --exception 가운데 하나만 준다")
+        if bool(args.file) == bool(args.exception or args.owner_decision):
+            raise ValueError("--file과 --exception·--owner-decision 가운데 한쪽만 준다")
         given = {}
         for item in args.exception:
             sha, _, reason = item.partition("=")
@@ -3018,8 +3941,7 @@ def cmd_review_report(args):
             if args.file == "-":  # stdin: no temporary file (mktemp fails under the macOS sandbox)
                 text = sys.stdin.buffer.read().decode("utf-8")
             else:
-                with open(args.file, encoding="utf-8") as f:
-                    text = f.read()
+                text = read_report(args.file)
             text = re.sub(r"\A\s*## Review[ \t]*\n", "", text)
         judged = []
         for item in args.thread:
@@ -3035,7 +3957,7 @@ def cmd_review_report(args):
             raise OSError("REST가 보여 주는 한도(파일 3000개)에 닿아 변경 파일을 다 셀 수 없다")
         paths = {f["filename"] for f in files}
         report = None
-        if given:  # POLICY §5: the reviewer's report stays as written; only the exception lines are added under it
+        if given or args.owner_decision:  # POLICY §3·§5: the reviewer's report stays; only exception lines and labels change
             checked = preflight(repo, number, args.remote)
             if checked is None or checked["head"] != head:
                 raise OSError("head나 base가 실행 중에 바뀌었다. 다시 실행한다")
@@ -3045,7 +3967,11 @@ def cmd_review_report(args):
             text = "\n\n".join(report)
             fields = review_fields("## Review\n" + text)
             grade = max(checked["grade"], fields["등급"] if fields["등급"] in GRADES else "문서", key=GRADES.index)
-            problems, resolved = exception_problems(repo, text, head, given, grade)
+            problems, resolved = exception_problems(repo, text, head, given, grade) if given else ([], {})
+            if args.owner_decision:
+                text, moved = owner_decision(text)
+                problems += (["소유자 판단은 어려움 PR만 쓴다(쉬움·문서 PR은 소유자가 diff를 읽지 않는다, POLICY §3)"] if grade != "어려움"
+                             else [] if moved else ["「남은 지적」에 소유자 판단으로 옮길 `- [Spec|Standards] P1:` 항목이 없다"])
             problems += [] if problems else report_problems(text, fields["리뷰한 head"])
             text = "\n".join(line for line in text.split("\n")  # a rerun replaces the line of that commit, not repeats it
                              if not ((m := EXCEPTION_RE.fullmatch(line.strip())) and excepted(resolved, [m[1]])))
@@ -3380,6 +4306,29 @@ def local_shas(root, names, agents=()):
     return found
 
 
+def tree_digest(shas):
+    """One sha256 for a skill's files: {relative path: git blob id}, as the upstream tree lists them."""
+    return sha256("".join(f"{rel}\0{sha}\n" for rel, sha in sorted(shas.items())).encode("utf-8"))
+
+
+def skills_lock_problems(root):
+    """Offline: the skill copies that differ from the upstream files skills.lock.json recorded (a hand edit, a stale lock).
+
+    skills-bump writes each skill's `tree` from the upstream tree it copied; the weekly skills-bump --check compares the
+    copies with upstream itself, so the lock hash is upstream's, not a hash of whatever is in skills/."""
+    lock = json.loads(read_file(root, "skills/skills.lock.json"))
+    local = local_shas(root, sorted(lock["skills"]))
+    problems = []
+    for name, skill in sorted(lock["skills"].items()):
+        mine = {rel[len(name) + 1:]: sha for rel, sha in local.items() if rel.startswith(name + "/")}
+        if not isinstance(skill.get("tree"), str):
+            problems.append(f"{name}: lock에 upstream 해시(tree)가 없다. skills-bump가 쓴다")
+        elif tree_digest(mine) != skill["tree"]:
+            problems.append(f"{name}: skills/{name}/가 lock의 upstream 해시와 다르다. 외부 스킬 사본은 손으로 고치지 않는다. "
+                            f"되돌리거나 skills-bump로 받는다")
+    return problems
+
+
 def write_managed(path, managed):
     """Replace the MANAGED literal of a baseline.py, one entry per line."""
     text = path.read_bytes().decode("utf-8")
@@ -3471,6 +4420,10 @@ def skills_bump(root, check, now):
         print(f"skills-bump: 실행 실패: {error}", file=sys.stderr)
         return 2
     changed = [n for update in updates for n in update[3]]
+    for _, _, _, names, files in updates:  # the upstream files of each skill, not the bytes now on disk
+        for name in names:
+            lock["skills"][name]["tree"] = tree_digest({rel[len(name) + 1:]: e["sha"] for rel, (_, e) in files.items()
+                                                        if rel.startswith(name + "/")})
     for name in changed:
         shutil.rmtree(root / "skills" / name, ignore_errors=True)
     for rel, data in writes.items():
@@ -4055,6 +5008,7 @@ LABELS = (
     {"name": "ready-for-agent", "color": "0e8a16", "description": "범위와 완료 기준이 정해져 에이전트가 시작할 수 있다"},
     {"name": "ready-for-human", "color": "fbca04", "description": "사람이 해야 한다"},
     {"name": "wontfix", "color": "ffffff", "description": "하지 않는다"},
+    {"name": "career-evidence", "color": "1d76db", "description": "이력서·포트폴리오 근거가 될 PR"},
     # The wayfinder skill files maps and tickets with these; `gh issue create --label` fails on a missing one.
     {"name": "wayfinder:map", "color": "5319e7", "description": "wayfinder 지도(결정과 남은 안개)"},
     {"name": "wayfinder:research", "color": "c5def5", "description": "wayfinder 티켓: 조사"},
@@ -4674,8 +5628,8 @@ OPS_MD = """# ops
 - 도메인은 Cloudflare에 소유자가 연결한다. DNS와 Cloudflare 설정 변경도 소유자가 한다.
 - 서버를 직접 운영하게 되면 Grafana Cloud를 켠다. 켜기 전에 소유자에게 알린다.
 - 비밀값이 세 곳을 넘으면 Infisical을 켠다. 켜기 전에 소유자에게 알린다.
-- Sentry 비밀값 이름은 `SENTRY_DSN`, `SENTRY_AUTH_TOKEN`이다. `.env.example`에 빈 칸으로 둔다. `SENTRY_AUTH_TOKEN`은 GitHub secrets에만 둔다.
-- PostHog 비밀값 이름은 `POSTHOG_KEY`, `POSTHOG_HOST`다. `.env.example`에 빈 칸으로 둔다.
+- Sentry 환경 변수 이름은 `SENTRY_DSN`, `SENTRY_AUTH_TOKEN`이다. `.env.example`에 빈 칸으로 둔다. 비밀값은 `SENTRY_AUTH_TOKEN`뿐이고 GitHub secrets에만 둔다.
+- PostHog 환경 변수 이름은 `POSTHOG_KEY`, `POSTHOG_HOST`다. `.env.example`에 빈 칸으로 둔다. 둘 다 비밀값이 아니다.
 - 개인 정보는 분석 이벤트에 넣지 않는다. 세션 녹화를 켜면 입력 필드와 개인 정보를 보여 주는 화면 요소를 가린다.
 - SDK를 처음 붙이거나 보내는 데이터를 넓히는 PR은 되돌리기 어려움이다(POLICY §4 다른 사람 데이터의 노출).
 - 감시 대상 변경은 소유자가 한다.
@@ -4807,10 +5761,14 @@ def main(argv=None):
     sub.add_parser("enqueue-comment", help="enqueue workflow가 부른다: `/enqueue <SHA>` 댓글 이벤트를 읽고 큐에 넣고 답한다")
     report_parser = sub.add_parser("review-report", help="스레드 판정에 답하고 해결한 뒤 PR 본문의 Review 칸만 바꾼다")
     report_parser.add_argument("pr", help="PR URL 또는 번호")
-    report_parser.add_argument("--file", help="Review 칸의 줄(「리뷰한 head:」「등급:」「남은 지적:」 등). -면 stdin에서 읽는다")
+    report_parser.add_argument("--file", help="Review 칸의 줄(「리뷰한 head:」「등급:」「남은 지적:」 등). -면 stdin에서 읽는다. "
+                               "에이전트는 `git rev-parse --git-path baseline-review.md`가 가리키는 파일을 준다(POLICY §5)")
     report_parser.add_argument("--exception", action="append", default=[], metavar="SHA=까닭",
                                help="어려움 PR의 리뷰한 head 뒤 커밋과 다시 리뷰하지 않는 까닭(POLICY §5, 여러 번). "
                                     "리뷰어가 쓴 칸은 두고 `재리뷰 예외:` 줄만 더한다. --file과 함께 쓰지 않는다")
+    report_parser.add_argument("--owner-decision", action="store_true",
+                               help="어려움 PR만: 리뷰어가 쓴 칸은 두고 「남은 지적」의 `[Spec|Standards] P1:` 항목을 모두 "
+                                    "`[소유자 판단] P1:`로 바꾼다(POLICY §3, 라운드 상한 뒤). --file과 함께 쓰지 않는다")
     report_parser.add_argument("--thread", action="append", default=[], metavar="ID=판정",
                                help="판정한 리뷰 스레드 댓글 id와 답글(여러 번)")
     report_parser.add_argument("--remote", default="origin", help="base 저장소의 remote(번호만 줄 때)")
