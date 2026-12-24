@@ -9,6 +9,8 @@ on:
   pull_request:
   # The merge queue tests the queued result here; without it a queued PR never merges.
   merge_group:
+  # main keeps push: the queue run skips macOS, so this is the only macOS run of the merged tree, and the mise
+  # cache this run saves on main is the one pull request runs can restore.
   push:
     branches: [main]
 
@@ -22,20 +24,22 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # Both OSes run the same .mise.toml versions (POLICY: macOS, Linux and WSL2 behave the same).
+  # Pull requests and main run both OSes; they run the same .mise.toml versions (POLICY: macOS, Linux and WSL2 behave the same).
   test:
     name: test (${{ matrix.os }})
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, macos-15]
+        # The queue skips macOS: the PR run already passed on both OSes, the queue re-test only guards against base
+        # drift, and macOS runners are slow and costly.
+        os: ${{ github.event_name == 'merge_group' && fromJSON('["ubuntu-24.04"]') || fromJSON('["ubuntu-24.04","macos-15"]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: jdx/mise-action@b44d12e7d0d8ee7461bb893e1b1993500433185b # v5.2.7
+      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
       # The project's own setup (for example npm ci); "N/A: ..." prints and passes.
       - name: run setup
         run: python3 -I .baseline/baseline.py run setup
@@ -49,6 +53,8 @@ jobs:
       - name: run test
         run: python3 -I .baseline/baseline.py run test
   # This job name is the required check context in repository-settings.json.
+  # always(): it runs and fails whenever a test leg did not succeed, a cancelled run included (a skipped required
+  # check would count as passed). A head that a newer push replaced may keep a failed ci; the new head gets its own run.
   ci:
     name: ci
     needs: test
