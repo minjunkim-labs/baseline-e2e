@@ -52,17 +52,17 @@ jobs:
           fi
 
           issues=$(gh api --method GET "repos/$REPO/issues" -f state=open -f creator='github-actions[bot]' -f per_page=100 --paginate)
-          issue=$(jq -rs --arg title "$title" \
-            '[.[][] | select(.title == $title and (has("pull_request") | not)) | .number] | first // empty' <<< "$issues")
+          # Usually none or one. An Issue made a second ago may be missing here, so two can exist; a pass closes all.
+          open=$(jq -rs --arg title "$title" \
+            '.[][] | select(.title == $title and (has("pull_request") | not)) | .number' <<< "$issues")
 
           if [ "$CONCLUSION" = success ]; then
-            if [ -n "$issue" ]; then
+            for issue in $open; do
               gh api --method POST "repos/$REPO/issues/$issue/comments" -f body="\`$short\`에서 CI가 통과했다: $RUN_URL" --silent
               gh api --method PATCH "repos/$REPO/issues/$issue" -f state=closed -f state_reason=completed --silent
               report "CI가 통과해 Issue #${issue}를 닫았다"
-            else
-              report "CI가 통과했다. 열린 Issue가 없다"
-            fi
+            done
+            [ -n "$open" ] || report "CI가 통과했다. 열린 Issue가 없다"
             exit 0
           fi
 
@@ -103,7 +103,8 @@ jobs:
           }
           코드 문제이면 고치는 PR이나 revert PR을 연다. 서버를 받지 못한 job만 있으면 실패한 job만 다시 돌린다. 다음 통과가 이 Issue를 닫는다."
 
-          if [ -n "$issue" ]; then
+          if [ -n "$open" ]; then
+            issue=${open%%$'\n'*}
             gh api --method POST "repos/$REPO/issues/$issue/comments" -f body="$body" --silent
             report "열려 있는 Issue #${issue}에 댓글을 달았다"
             exit 0
@@ -148,17 +149,17 @@ jobs:
           fi
 
           issues=$(gh api --method GET "repos/$REPO/issues" -f state=open -f creator='github-actions[bot]' -f per_page=100 --paginate)
-          issue=$(jq -rs --arg title "$title" \
-            '[.[][] | select(.title == $title and (has("pull_request") | not)) | .number] | first // empty' <<< "$issues")
+          # Usually none or one. An Issue made a second ago may be missing here, so two can exist; a pass closes all.
+          open=$(jq -rs --arg title "$title" \
+            '.[][] | select(.title == $title and (has("pull_request") | not)) | .number' <<< "$issues")
 
           if [ "$CONCLUSION" = success ]; then
-            if [ -n "$issue" ]; then
+            for issue in $open; do
               gh api --method POST "repos/$REPO/issues/$issue/comments" -f body="\`$short\`에서 CI가 통과했다: $RUN_URL" --silent
               gh api --method PATCH "repos/$REPO/issues/$issue" -f state=closed -f state_reason=completed --silent
               report "CI가 통과해 Issue #${issue}를 닫았다"
-            else
-              report "CI가 통과했다. 열린 Issue가 없다"
-            fi
+            done
+            [ -n "$open" ] || report "CI가 통과했다. 열린 Issue가 없다"
             exit 0
           fi
 
@@ -199,7 +200,8 @@ jobs:
           }
           코드 문제이면 고치는 PR이나 revert PR을 연다. 서버를 받지 못한 job만 있으면 실패한 job만 다시 돌린다. 다음 통과가 이 Issue를 닫는다."
 
-          if [ -n "$issue" ]; then
+          if [ -n "$open" ]; then
+            issue=${open%%$'\n'*}
             gh api --method POST "repos/$REPO/issues/$issue/comments" -f body="$body" --silent
             report "열려 있는 Issue #${issue}에 댓글을 달았다"
             exit 0
@@ -244,17 +246,17 @@ jobs:
           fi
 
           issues=$(gh api --method GET "repos/$REPO/issues" -f state=open -f creator='github-actions[bot]' -f per_page=100 --paginate)
-          issue=$(jq -rs --arg title "$title" \
-            '[.[][] | select(.title == $title and (has("pull_request") | not)) | .number] | first // empty' <<< "$issues")
+          # Usually none or one. An Issue made a second ago may be missing here, so two can exist; a pass closes all.
+          open=$(jq -rs --arg title "$title" \
+            '.[][] | select(.title == $title and (has("pull_request") | not)) | .number' <<< "$issues")
 
           if [ "$CONCLUSION" = success ]; then
-            if [ -n "$issue" ]; then
+            for issue in $open; do
               gh api --method POST "repos/$REPO/issues/$issue/comments" -f body="\`$short\`에서 CI가 통과했다: $RUN_URL" --silent
               gh api --method PATCH "repos/$REPO/issues/$issue" -f state=closed -f state_reason=completed --silent
               report "CI가 통과해 Issue #${issue}를 닫았다"
-            else
-              report "CI가 통과했다. 열린 Issue가 없다"
-            fi
+            done
+            [ -n "$open" ] || report "CI가 통과했다. 열린 Issue가 없다"
             exit 0
           fi
 
@@ -295,7 +297,8 @@ jobs:
           }
           코드 문제이면 고치는 PR이나 revert PR을 연다. 서버를 받지 못한 job만 있으면 실패한 job만 다시 돌린다. 다음 통과가 이 Issue를 닫는다."
 
-          if [ -n "$issue" ]; then
+          if [ -n "$open" ]; then
+            issue=${open%%$'\n'*}
             gh api --method POST "repos/$REPO/issues/$issue/comments" -f body="$body" --silent
             report "열려 있는 Issue #${issue}에 댓글을 달았다"
             exit 0
