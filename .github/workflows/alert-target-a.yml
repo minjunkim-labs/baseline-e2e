@@ -1,0 +1,25 @@
+name: alert-target-a
+on:
+  push:
+    branches: [test/main-ci-alert]
+    paths: ['.github/workflows/alert-target-a.yml']
+permissions: {}
+jobs:
+  hold:
+    concurrency: alert-target-a
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - run: sleep 45
+  early:
+    concurrency: alert-target-a
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - run: 'true'
+  late:
+    concurrency: alert-target-a
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - run: 'true'
