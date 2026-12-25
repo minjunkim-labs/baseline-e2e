@@ -1,0 +1,311 @@
+name: alert-test
+on:
+  push:
+    branches: [test/main-ci-alert]
+permissions: {}
+jobs:
+  bad:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - run: exit 1
+  alert:
+    needs: bad
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: read          # read the jobs of the run
+      checks: read           # read the annotation that says no runner took a job
+      contents: read         # read the default branch's head and whether rerun-unacquired.yml is there
+      issues: write          # open, comment on, assign and close the Issue
+      pull-requests: read    # find the author of the merged PR
+    steps:
+      - name: open
+        env:
+          AGGREGATE_JOBS: '["ci"]'
+          ALERT_ATTEMPT: 3
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          DEFAULT_BRANCH: main
+          WORKFLOW: main-ci-alert 시험
+          RUN_ID: ${{ github.run_id }}
+          ATTEMPT: ${{ github.run_attempt }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          HEAD_SHA: 11725ebb16cce897ca12727d37db0c34e7660bfa
+          CONCLUSION: failure
+        run: |
+          set -euo pipefail
+          report() {
+            printf '%s\n' "$1"
+            printf '%s\n' "$1" >> "$GITHUB_STEP_SUMMARY"
+          }
+          short=${HEAD_SHA:0:7}
+          title="기본 브랜치의 CI가 통과하지 못했다: $WORKFLOW"
+
+          # An older commit's result says nothing about the branch now. The new head's own run reports.
+          # Every read is assigned first: a failed read inside a test would pass as an answer.
+          head=$(gh api --method GET "repos/$REPO/commits/$DEFAULT_BRANCH" --jq .sha)
+          if [ "$head" != "$HEAD_SHA" ]; then
+            report "알리지 않는다: ${short}는 기본 브랜치의 head가 아니다"
+            exit 0
+          fi
+
+          issues=$(gh api --method GET "repos/$REPO/issues" -f state=open -f creator='github-actions[bot]' -f per_page=100 --paginate)
+          issue=$(jq -rs --arg title "$title" \
+            '[.[][] | select(.title == $title and (has("pull_request") | not)) | .number] | first // empty' <<< "$issues")
+
+          if [ "$CONCLUSION" = success ]; then
+            if [ -n "$issue" ]; then
+              gh api --method POST "repos/$REPO/issues/$issue/comments" -f body="\`$short\`에서 CI가 통과했다: $RUN_URL" --silent
+              gh api --method PATCH "repos/$REPO/issues/$issue" -f state=closed -f state_reason=completed --silent
+              report "CI가 통과해 Issue #${issue}를 닫았다"
+            else
+              report "CI가 통과했다. 열린 Issue가 없다"
+            fi
+            exit 0
+          fi
+
+          jobs=$(gh api --method GET "repos/$REPO/actions/runs/$RUN_ID/attempts/$ATTEMPT/jobs" -f per_page=100 --paginate)
+          # One row for each job that is neither success nor skipped: <had a runner> <check run id> <conclusion> <name>.
+          rows=$(jq -rs --argjson aggregates "$AGGREGATE_JOBS" '.[].jobs[]
+            | select(.conclusion != "success" and .conclusion != "skipped")
+            | select(.name as $n | any($aggregates[]; . == $n) | not)
+            | [(if .steps == [] and (.runner_name // "") == "" then "no" else "yes" end), (.check_run_url | split("/") | last),
+               (.conclusion // "unknown"), (.name | gsub("[`<>[:cntrl:]]+"; " "))] | join("\t")' <<< "$jobs")
+
+          lost=0 other=0 list=""
+          while IFS=$'\t' read -r ran check conclusion name; do
+            [ -n "$ran" ] || continue
+            note=""
+            if [ "$ran" = no ]; then
+              notes=$(gh api --method GET "repos/$REPO/check-runs/$check/annotations" -f per_page=100 --paginate < /dev/null)
+              # The same two messages as rerun-unacquired.yml.
+              if jq -es 'any(.[][]; (.message // "") | contains("The job was not acquired by Runner of type hosted")
+                  or contains("The job was not started because it repeatedly failed to be acquired"))' <<< "$notes" > /dev/null; then
+                note=" (서버를 받지 못했다)"
+              fi
+            fi
+            if [ -n "$note" ]; then lost=$((lost + 1)); else other=$((other + 1)); fi
+            list+="- \`$name\`: $conclusion$note"$'\n'
+          done <<< "$rows"
+
+          # Any failed read of the file counts as "not there", so the Issue opens.
+          if [ "$lost" -gt 0 ] && [ "$other" -eq 0 ] && [ "$ATTEMPT" -lt "$ALERT_ATTEMPT" ] &&
+             gh api --method GET "repos/$REPO/contents/.github/workflows/rerun-unacquired.yml" --silent 2> /dev/null; then
+            report "아직 알리지 않는다: 서버를 못 받은 job만 있고 ${ATTEMPT}번째 시도다. rerun-unacquired가 다시 돌린다"
+            exit 0
+          fi
+
+          body="\`$short\`의 CI가 \`$CONCLUSION\`로 끝났다(${ATTEMPT}번째 시도): $RUN_URL
+
+          ${list:-- 실패한 job을 찾지 못했다. 실행 화면을 본다.
+          }
+          코드 문제이면 고치는 PR이나 revert PR을 연다. 서버를 받지 못한 job만 있으면 실패한 job만 다시 돌린다. 다음 통과가 이 Issue를 닫는다."
+
+          if [ -n "$issue" ]; then
+            gh api --method POST "repos/$REPO/issues/$issue/comments" -f body="$body" --silent
+            report "열려 있는 Issue #${issue}에 댓글을 달았다"
+            exit 0
+          fi
+          issue=$(gh api --method POST "repos/$REPO/issues" -f title="$title" -f body="$body" --jq .number)
+          report "Issue #${issue}를 열었다"
+          # Assigning notifies the author. The Issue is enough when the author is a bot or cannot be assigned.
+          author=$(gh api --method GET "repos/$REPO/commits/$HEAD_SHA/pulls" \
+            --jq '.[0].user | select(.type == "User") | .login') || author=""
+          if [ -n "$author" ]; then
+            gh api --method POST "repos/$REPO/issues/$issue/assignees" -f "assignees[]=$author" --silent ||
+              report "담당자를 지정하지 못했다: $author"
+          fi
+      - name: comment
+        env:
+          AGGREGATE_JOBS: '["ci"]'
+          ALERT_ATTEMPT: 3
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          DEFAULT_BRANCH: main
+          WORKFLOW: main-ci-alert 시험
+          RUN_ID: ${{ github.run_id }}
+          ATTEMPT: ${{ github.run_attempt }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          HEAD_SHA: 11725ebb16cce897ca12727d37db0c34e7660bfa
+          CONCLUSION: failure
+        run: |
+          set -euo pipefail
+          report() {
+            printf '%s\n' "$1"
+            printf '%s\n' "$1" >> "$GITHUB_STEP_SUMMARY"
+          }
+          short=${HEAD_SHA:0:7}
+          title="기본 브랜치의 CI가 통과하지 못했다: $WORKFLOW"
+
+          # An older commit's result says nothing about the branch now. The new head's own run reports.
+          # Every read is assigned first: a failed read inside a test would pass as an answer.
+          head=$(gh api --method GET "repos/$REPO/commits/$DEFAULT_BRANCH" --jq .sha)
+          if [ "$head" != "$HEAD_SHA" ]; then
+            report "알리지 않는다: ${short}는 기본 브랜치의 head가 아니다"
+            exit 0
+          fi
+
+          issues=$(gh api --method GET "repos/$REPO/issues" -f state=open -f creator='github-actions[bot]' -f per_page=100 --paginate)
+          issue=$(jq -rs --arg title "$title" \
+            '[.[][] | select(.title == $title and (has("pull_request") | not)) | .number] | first // empty' <<< "$issues")
+
+          if [ "$CONCLUSION" = success ]; then
+            if [ -n "$issue" ]; then
+              gh api --method POST "repos/$REPO/issues/$issue/comments" -f body="\`$short\`에서 CI가 통과했다: $RUN_URL" --silent
+              gh api --method PATCH "repos/$REPO/issues/$issue" -f state=closed -f state_reason=completed --silent
+              report "CI가 통과해 Issue #${issue}를 닫았다"
+            else
+              report "CI가 통과했다. 열린 Issue가 없다"
+            fi
+            exit 0
+          fi
+
+          jobs=$(gh api --method GET "repos/$REPO/actions/runs/$RUN_ID/attempts/$ATTEMPT/jobs" -f per_page=100 --paginate)
+          # One row for each job that is neither success nor skipped: <had a runner> <check run id> <conclusion> <name>.
+          rows=$(jq -rs --argjson aggregates "$AGGREGATE_JOBS" '.[].jobs[]
+            | select(.conclusion != "success" and .conclusion != "skipped")
+            | select(.name as $n | any($aggregates[]; . == $n) | not)
+            | [(if .steps == [] and (.runner_name // "") == "" then "no" else "yes" end), (.check_run_url | split("/") | last),
+               (.conclusion // "unknown"), (.name | gsub("[`<>[:cntrl:]]+"; " "))] | join("\t")' <<< "$jobs")
+
+          lost=0 other=0 list=""
+          while IFS=$'\t' read -r ran check conclusion name; do
+            [ -n "$ran" ] || continue
+            note=""
+            if [ "$ran" = no ]; then
+              notes=$(gh api --method GET "repos/$REPO/check-runs/$check/annotations" -f per_page=100 --paginate < /dev/null)
+              # The same two messages as rerun-unacquired.yml.
+              if jq -es 'any(.[][]; (.message // "") | contains("The job was not acquired by Runner of type hosted")
+                  or contains("The job was not started because it repeatedly failed to be acquired"))' <<< "$notes" > /dev/null; then
+                note=" (서버를 받지 못했다)"
+              fi
+            fi
+            if [ -n "$note" ]; then lost=$((lost + 1)); else other=$((other + 1)); fi
+            list+="- \`$name\`: $conclusion$note"$'\n'
+          done <<< "$rows"
+
+          # Any failed read of the file counts as "not there", so the Issue opens.
+          if [ "$lost" -gt 0 ] && [ "$other" -eq 0 ] && [ "$ATTEMPT" -lt "$ALERT_ATTEMPT" ] &&
+             gh api --method GET "repos/$REPO/contents/.github/workflows/rerun-unacquired.yml" --silent 2> /dev/null; then
+            report "아직 알리지 않는다: 서버를 못 받은 job만 있고 ${ATTEMPT}번째 시도다. rerun-unacquired가 다시 돌린다"
+            exit 0
+          fi
+
+          body="\`$short\`의 CI가 \`$CONCLUSION\`로 끝났다(${ATTEMPT}번째 시도): $RUN_URL
+
+          ${list:-- 실패한 job을 찾지 못했다. 실행 화면을 본다.
+          }
+          코드 문제이면 고치는 PR이나 revert PR을 연다. 서버를 받지 못한 job만 있으면 실패한 job만 다시 돌린다. 다음 통과가 이 Issue를 닫는다."
+
+          if [ -n "$issue" ]; then
+            gh api --method POST "repos/$REPO/issues/$issue/comments" -f body="$body" --silent
+            report "열려 있는 Issue #${issue}에 댓글을 달았다"
+            exit 0
+          fi
+          issue=$(gh api --method POST "repos/$REPO/issues" -f title="$title" -f body="$body" --jq .number)
+          report "Issue #${issue}를 열었다"
+          # Assigning notifies the author. The Issue is enough when the author is a bot or cannot be assigned.
+          author=$(gh api --method GET "repos/$REPO/commits/$HEAD_SHA/pulls" \
+            --jq '.[0].user | select(.type == "User") | .login') || author=""
+          if [ -n "$author" ]; then
+            gh api --method POST "repos/$REPO/issues/$issue/assignees" -f "assignees[]=$author" --silent ||
+              report "담당자를 지정하지 못했다: $author"
+          fi
+      - name: close
+        env:
+          AGGREGATE_JOBS: '["ci"]'
+          ALERT_ATTEMPT: 3
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          DEFAULT_BRANCH: main
+          WORKFLOW: main-ci-alert 시험
+          RUN_ID: ${{ github.run_id }}
+          ATTEMPT: ${{ github.run_attempt }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          HEAD_SHA: 11725ebb16cce897ca12727d37db0c34e7660bfa
+          CONCLUSION: success
+        run: |
+          set -euo pipefail
+          report() {
+            printf '%s\n' "$1"
+            printf '%s\n' "$1" >> "$GITHUB_STEP_SUMMARY"
+          }
+          short=${HEAD_SHA:0:7}
+          title="기본 브랜치의 CI가 통과하지 못했다: $WORKFLOW"
+
+          # An older commit's result says nothing about the branch now. The new head's own run reports.
+          # Every read is assigned first: a failed read inside a test would pass as an answer.
+          head=$(gh api --method GET "repos/$REPO/commits/$DEFAULT_BRANCH" --jq .sha)
+          if [ "$head" != "$HEAD_SHA" ]; then
+            report "알리지 않는다: ${short}는 기본 브랜치의 head가 아니다"
+            exit 0
+          fi
+
+          issues=$(gh api --method GET "repos/$REPO/issues" -f state=open -f creator='github-actions[bot]' -f per_page=100 --paginate)
+          issue=$(jq -rs --arg title "$title" \
+            '[.[][] | select(.title == $title and (has("pull_request") | not)) | .number] | first // empty' <<< "$issues")
+
+          if [ "$CONCLUSION" = success ]; then
+            if [ -n "$issue" ]; then
+              gh api --method POST "repos/$REPO/issues/$issue/comments" -f body="\`$short\`에서 CI가 통과했다: $RUN_URL" --silent
+              gh api --method PATCH "repos/$REPO/issues/$issue" -f state=closed -f state_reason=completed --silent
+              report "CI가 통과해 Issue #${issue}를 닫았다"
+            else
+              report "CI가 통과했다. 열린 Issue가 없다"
+            fi
+            exit 0
+          fi
+
+          jobs=$(gh api --method GET "repos/$REPO/actions/runs/$RUN_ID/attempts/$ATTEMPT/jobs" -f per_page=100 --paginate)
+          # One row for each job that is neither success nor skipped: <had a runner> <check run id> <conclusion> <name>.
+          rows=$(jq -rs --argjson aggregates "$AGGREGATE_JOBS" '.[].jobs[]
+            | select(.conclusion != "success" and .conclusion != "skipped")
+            | select(.name as $n | any($aggregates[]; . == $n) | not)
+            | [(if .steps == [] and (.runner_name // "") == "" then "no" else "yes" end), (.check_run_url | split("/") | last),
+               (.conclusion // "unknown"), (.name | gsub("[`<>[:cntrl:]]+"; " "))] | join("\t")' <<< "$jobs")
+
+          lost=0 other=0 list=""
+          while IFS=$'\t' read -r ran check conclusion name; do
+            [ -n "$ran" ] || continue
+            note=""
+            if [ "$ran" = no ]; then
+              notes=$(gh api --method GET "repos/$REPO/check-runs/$check/annotations" -f per_page=100 --paginate < /dev/null)
+              # The same two messages as rerun-unacquired.yml.
+              if jq -es 'any(.[][]; (.message // "") | contains("The job was not acquired by Runner of type hosted")
+                  or contains("The job was not started because it repeatedly failed to be acquired"))' <<< "$notes" > /dev/null; then
+                note=" (서버를 받지 못했다)"
+              fi
+            fi
+            if [ -n "$note" ]; then lost=$((lost + 1)); else other=$((other + 1)); fi
+            list+="- \`$name\`: $conclusion$note"$'\n'
+          done <<< "$rows"
+
+          # Any failed read of the file counts as "not there", so the Issue opens.
+          if [ "$lost" -gt 0 ] && [ "$other" -eq 0 ] && [ "$ATTEMPT" -lt "$ALERT_ATTEMPT" ] &&
+             gh api --method GET "repos/$REPO/contents/.github/workflows/rerun-unacquired.yml" --silent 2> /dev/null; then
+            report "아직 알리지 않는다: 서버를 못 받은 job만 있고 ${ATTEMPT}번째 시도다. rerun-unacquired가 다시 돌린다"
+            exit 0
+          fi
+
+          body="\`$short\`의 CI가 \`$CONCLUSION\`로 끝났다(${ATTEMPT}번째 시도): $RUN_URL
+
+          ${list:-- 실패한 job을 찾지 못했다. 실행 화면을 본다.
+          }
+          코드 문제이면 고치는 PR이나 revert PR을 연다. 서버를 받지 못한 job만 있으면 실패한 job만 다시 돌린다. 다음 통과가 이 Issue를 닫는다."
+
+          if [ -n "$issue" ]; then
+            gh api --method POST "repos/$REPO/issues/$issue/comments" -f body="$body" --silent
+            report "열려 있는 Issue #${issue}에 댓글을 달았다"
+            exit 0
+          fi
+          issue=$(gh api --method POST "repos/$REPO/issues" -f title="$title" -f body="$body" --jq .number)
+          report "Issue #${issue}를 열었다"
+          # Assigning notifies the author. The Issue is enough when the author is a bot or cannot be assigned.
+          author=$(gh api --method GET "repos/$REPO/commits/$HEAD_SHA/pulls" \
+            --jq '.[0].user | select(.type == "User") | .login') || author=""
+          if [ -n "$author" ]; then
+            gh api --method POST "repos/$REPO/issues/$issue/assignees" -f "assignees[]=$author" --silent ||
+              report "담당자를 지정하지 못했다: $author"
+          fi
