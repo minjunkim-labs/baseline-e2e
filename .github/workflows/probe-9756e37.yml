@@ -1,5 +1,8 @@
 name: cloud probe 9756e37
 on:
+  workflow_dispatch:
+    inputs:
+      ticket: {type: string, required: true}
   push:
     branches: [codex/cloud-probe-9756e37]
 permissions: {}
@@ -7,7 +10,17 @@ env:
   GH_TOKEN: ${{ github.token }}
   R: minjunkim-labs/baseline-e2e
 jobs:
+  receive:
+    if: github.event_name == 'workflow_dispatch' && inputs.ticket == '139'
+    permissions: {contents: read, issues: write, pull-requests: read}
+    runs-on: ubuntu-24.04
+    steps:
+      - run: |
+          echo "${{ github.actor }} / ${{ github.triggering_actor }}"
+          gh api repos/$R/pulls/140 --jq .number
+          gh api repos/$R/issues/139 --jq .number
   claims:
+    if: github.event_name == 'push'
     runs-on: ubuntu-24.04
     permissions: {actions: write, issues: write, contents: read, pull-requests: read}
     steps:
@@ -18,23 +31,20 @@ jobs:
           gh api repos/$R/issues/139/dependencies/blocked_by --jq length
           gh api repos/$R/collaborators/minjunkim-dev/permission --jq .permission
           gh api repos/$R/issues/139/labels -f 'labels[]=ready-for-agent' --silent
-          gh api 'repos/'"$R"'/issues?labels=ready-for-agent' --jq '.[].number' | grep -x 139
+          gh api repos/$R/issues/139 --jq '.labels[].name' | grep -x ready-for-agent
           gh api -X DELETE repos/$R/issues/139/labels/ready-for-agent --silent
           gh api repos/$R/issues/139/comments -f body='시험용 티켓의 라벨 추가와 제거를 확인했습니다.' --silent
-          gh api repos/$R/actions/workflows/probe-9756e37.yml --jq .state || gh api repos/$R/actions/workflows --jq '.total_count'
-  validation:
+          gh api repos/$R/actions/workflows/probe-9756e37.yml --jq .state
+          gh api -X POST repos/$R/actions/workflows/probe-9756e37.yml/dispatches -f ref=codex/cloud-probe-9756e37 -f 'inputs[ticket]=139'
+  close:
+    needs: claims
+    if: always() && github.event_name == 'push'
+    permissions: {contents: read, issues: write, pull-requests: read}
     runs-on: ubuntu-24.04
-    permissions: {contents: read, pull-requests: read}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with: {persist-credentials: false}
       - run: |
           set -euo pipefail
-          gh api --paginate 'repos/minjunkim-labs/repo-baseline/tags?per_page=100' --jq '.[].name' | grep -x v2.17.0
-          gh api repos/$R/git/matching-refs/heads/baseline/upgrade-v2.17.0 --jq length
-          gh api "repos/$R/pulls?state=all&head=minjunkim-labs:baseline/upgrade-v2.17.0" --jq length
-          python3 -I .baseline/baseline.py upgrade v2.17.0
-          git add -A
-          git write-tree
-          python3 -I .baseline/baseline.py check
-          python3 -I .baseline/baseline.py run test
+          gh api repos/$R/collaborators/minjunkim-dev/permission --jq .permission
+          gh api graphql -f query='query {repository(owner:"minjunkim-labs",name:"baseline-e2e"){pullRequest(number:140){closingIssuesReferences(first:100){nodes{number}}}}}' --jq '.data.repository.pullRequest.closingIssuesReferences.nodes[].number'
+          gh api repos/$R/issues/139 --jq .state
+          gh api -X PATCH repos/$R/issues/139 -f state=closed -f state_reason=completed --jq .state
