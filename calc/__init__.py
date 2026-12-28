@@ -59,3 +59,7 @@ def duodecuple_dcloud284(x):
 
 def tredecuple_auto2151(x):
     return x * 13
+
+
+def cube(x):
+    return x ** 3
