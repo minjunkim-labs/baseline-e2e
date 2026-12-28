@@ -126,5 +126,14 @@ class TredecupleAuto2151Test(unittest.TestCase):
         self.assertEqual(tredecuple_auto2151(0), 0)
 
 
+class SquareCloudTest(unittest.TestCase):
+    def test_square_cloud(self):
+        from calc import square_cloud
+
+        self.assertEqual(square_cloud(-3), 9)
+        self.assertEqual(square_cloud(0), 0)
+        self.assertEqual(square_cloud(5), 25)
+
+
 if __name__ == "__main__":
     unittest.main()
