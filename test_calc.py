@@ -1,6 +1,6 @@
 import unittest
 
-from calc import add, double_dcloud, triple_clocal, triple_ccloud, quadruple_dproj, quintuple_dlocal, sextuple_ccloud281, septuple_clocal282, octuple_dcloud282, nonuple_dproj282, decuple_cproj282, undecuple_dlocal282, clamp_gap283, duodecuple_dcloud284, tredecuple_auto2151
+from calc import add, double_dcloud, triple_clocal, triple_ccloud, quadruple_dproj, quintuple_dlocal, sextuple_ccloud281, septuple_clocal282, octuple_dcloud282, nonuple_dproj282, decuple_cproj282, undecuple_dlocal282, clamp_gap283, duodecuple_dcloud284, tredecuple_auto2151, cube
 
 
 class AddTest(unittest.TestCase):
@@ -124,6 +124,15 @@ class TredecupleAuto2151Test(unittest.TestCase):
         self.assertEqual(tredecuple_auto2151(3), 39)
         self.assertEqual(tredecuple_auto2151(-2), -26)
         self.assertEqual(tredecuple_auto2151(0), 0)
+
+
+class CubeTest(unittest.TestCase):
+    def test_cube(self):
+        self.assertEqual(cube(3), 27)
+        self.assertEqual(cube(1), 1)
+        self.assertEqual(cube(0), 0)
+        self.assertEqual(cube(-1), -1)
+        self.assertEqual(cube(-2), -8)
 
 
 if __name__ == "__main__":
