@@ -6,7 +6,7 @@ agy 원격 Linux 세션에서 문서 PR을 작성하고 검증할 때 확인해�
 
 | 확인할 것 | 명령 | 확인 기준 |
 | --- | --- | --- |
-| 실행 호스트 OS | `uname -srm` | 원격 `Linux`다 (`macOS`이면 중단한다) |
+| 실행 호스트 OS | `uname -srm` | 원격 `Linux`다 (`Darwin`(macOS)이면 중단한다) |
 | 저장소 원격 주소 | `git remote get-url origin` | 대상 저장소와 일치한다 |
 | 브랜치·`HEAD` SHA | `git rev-parse --abbrev-ref HEAD && git rev-parse HEAD` | 작업 브랜치와 40자 `HEAD` SHA가 일치한다 |
 | PR head 일치 | `gh api repos/<소유자>/<저장소>/pulls/<PR> --jq '.head.sha'` | 로컬 `HEAD` SHA와 같다 |
