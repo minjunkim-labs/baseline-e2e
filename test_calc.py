@@ -1,5 +1,6 @@
 import unittest
 
+from test_cloud_median import Median3Test
 from calc import add, double_dcloud, triple_clocal, triple_ccloud, quadruple_dproj, quintuple_dlocal, sextuple_ccloud281, septuple_clocal282, octuple_dcloud282, nonuple_dproj282, decuple_cproj282, undecuple_dlocal282, clamp_gap283, duodecuple_dcloud284, tredecuple_auto2151
 from calc.cloud_distance import distance
 from test_agy_span import AgySpanTest  # noqa: F401
