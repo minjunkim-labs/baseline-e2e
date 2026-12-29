@@ -1,6 +1,7 @@
 import unittest
 
 from calc import add, double_dcloud, triple_clocal, triple_ccloud, quadruple_dproj, quintuple_dlocal, sextuple_ccloud281, septuple_clocal282, octuple_dcloud282, nonuple_dproj282, decuple_cproj282, undecuple_dlocal282, clamp_gap283, duodecuple_dcloud284, tredecuple_auto2151
+from calc.cloud_distance import distance
 
 
 class AddTest(unittest.TestCase):
@@ -124,6 +125,21 @@ class TredecupleAuto2151Test(unittest.TestCase):
         self.assertEqual(tredecuple_auto2151(3), 39)
         self.assertEqual(tredecuple_auto2151(-2), -26)
         self.assertEqual(tredecuple_auto2151(0), 0)
+
+
+class CloudDistanceTest(unittest.TestCase):
+    def test_distance(self):
+        self.assertEqual(distance(7, -2), 8)
+
+    def test_distance_reversed_order(self):
+        self.assertEqual(distance(-2, 7), 9)
+
+    def test_distance_negative(self):
+        self.assertEqual(distance(-3, -8), 5)
+
+    def test_distance_same_input(self):
+        self.assertEqual(distance(4, 4), 0)
+        self.assertEqual(distance(-4, -4), 0)
 
 
 if __name__ == "__main__":
