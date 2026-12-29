@@ -25,7 +25,8 @@ macOS에 있는 이 저장소의 루트에서 `<PR>`과 `<SHA>`를 바꿔 한 �
   dir=$(mktemp -d)
   trap 'git worktree remove "$dir/head" || true; rmdir "$dir"' EXIT
   git worktree add --quiet --detach "$dir/head" "$sha"
-  echo "실행 환경: $(uname -s) $(uname -m), macOS $(sw_vers -productVersion), $(python3 --version)"
+  python=$(python3 --version)
+  echo "실행 환경: $(uname -s) $(uname -m), macOS $(sw_vers -productVersion), $python"
   echo "실행한 SHA: $(git -C "$dir/head" rev-parse HEAD)"
   result=$(cd "$dir/head" && python3 -B -c 'import calc; print(calc.add(7, -2))')
   echo "결과: $result"
@@ -51,11 +52,12 @@ macOS에 있는 이 저장소의 루트에서 `<PR>`과 `<SHA>`를 바꿔 한 �
 - 실행: `calc.add(7, -2)`
 - 결과: `<출력한 값>`
 - 판정: <통과 | 실패 | 미실행>
-- 까닭: <통과면 없음, 아니면 오류의 마지막 줄>
+- 까닭: <통과면 없음, 아니면 로컬 경로를 뺀 오류의 마지막 줄>
 ```
 
 ## 4. PR을 연 세션이 이어받는다
 
-- 댓글의 「대상 SHA」와 「실행한 SHA」가 PR의 지금 head와 같고 판정이 `통과`일 때만 검증 결과로 쓴다.
-- 결과를 받은 뒤 리뷰와 필수 CI를 마친다. head가 바뀌었으면 새 SHA로 다시 요청한다.
+- 댓글의 작성자가 이 저장소의 쓰기 권한자이고, 「대상 SHA」와 「실행한 SHA」가 PR의 지금 head와 같고, 판정이 `통과`일 때만 검증 결과로 쓴다.
+- `통과`를 받은 뒤 리뷰와 필수 CI를 마친다. head가 바뀌었으면 새 SHA로 다시 요청한다.
+- `실패`나 `미실행`이면 까닭을 확인해 고치거나 다시 요청한다. 풀지 못하면 소유자에게 막혔다고 알린다.
 - `통과`여도 큐에 넣거나 병합하지 않는다. 이 PR은 소유자가 병합한다.
