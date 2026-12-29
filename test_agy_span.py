@@ -5,7 +5,7 @@ from calc.agy_span import span3
 
 class AgySpanTest(unittest.TestCase):
     def test_span3_ordering(self):
-        self.assertEqual(span3(1, 5, 3), 5)
+        self.assertEqual(span3(1, 5, 3), 4)
         self.assertEqual(span3(5, 1, 3), 4)
         self.assertEqual(span3(3, 5, 1), 4)
         self.assertEqual(span3(1, 3, 5), 4)
