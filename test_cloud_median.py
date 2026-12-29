@@ -11,7 +11,7 @@ class Median3Test(unittest.TestCase):
                 self.assertEqual(median3(*values), 3)
 
     def test_negative(self):
-        self.assertEqual(median3(-3, -8, -1), -4)
+        self.assertEqual(median3(-3, -8, -1), -3)
 
     def test_duplicates(self):
         self.assertEqual(median3(2, 7, 2), 2)
