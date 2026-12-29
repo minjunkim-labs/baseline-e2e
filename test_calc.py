@@ -129,7 +129,7 @@ class TredecupleAuto2151Test(unittest.TestCase):
 
 class CloudDistanceTest(unittest.TestCase):
     def test_distance(self):
-        self.assertEqual(distance(7, -2), 8)
+        self.assertEqual(distance(7, -2), 9)
 
     def test_distance_reversed_order(self):
         self.assertEqual(distance(-2, 7), 9)
