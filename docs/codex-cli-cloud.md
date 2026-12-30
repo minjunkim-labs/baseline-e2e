@@ -56,7 +56,7 @@ done
 
 ## 저장소 루트에서 v2.18.0 확인하기
 
-`.baseline/commands.json`에서 setup은 의존성이 없어 `N/A`입니다.
+`.baseline/commands.json`에서 Python 3.9 이상이면 별도 의존성이 없어 setup은 `N/A`입니다.
 이번 클라우드 환경에서는 Python 3.12.14로 setup을 건너뛰었습니다.
 다음 명령은 클라우드 호스트에서만 실행합니다.
 
