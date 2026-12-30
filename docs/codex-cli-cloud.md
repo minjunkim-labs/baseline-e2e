@@ -123,3 +123,13 @@ python3 -I .baseline/baseline.py enqueue --help
 
 check와 test가 통과했고 build는 배포하지 않아 생략됐습니다.
 도움말에서 자동 병합 요청에 쓰는 `--cloud`를 확인했습니다.
+
+## #183 작업 브랜치 생성 경합
+
+조정자가 같은 `main` SHA(`aa2d31f`)에서 GitHub REST API로
+`refs/heads/baseline/task-183` 생성을 동시에 두 번 요청했습니다.
+한 요청은 `201 Created`로 성공했고 다른 요청은 브랜치가 이미 있어 `422`로 거절됐습니다.
+성공한 요청에만 해당 브랜치의 문서 작업을 맡겼습니다.
+
+이번 실험은 GitHub의 브랜치 생성 동작을 확인했습니다.
+v2.18.0 설치본의 중복 위임 방지 기능은 시험하지 않았습니다.
