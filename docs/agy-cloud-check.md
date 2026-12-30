@@ -33,7 +33,7 @@
   ```bash
   BASELINE_CLOUD=1 python3 -I .baseline/baseline.py run verify
   ```
-- 정상 기준은 종료 코드 `0`이며, `check: 통과`, `unittest` 전체 통과(`OK`), `build: N/A: 배포하지 않는다`가 출력되어야 합니다.
+- 정상 기준은 종료 코드 `0`이며, `check: 통과`, `unittest` 전체 통과(`OK`), `run: build은 N/A: 배포하지 않는다`가 출력되어야 합니다.
 
 ### `enqueue --help`의 `--cloud` 지원 확인
 - 설치된 `baseline.py`가 클라우드 큐 요청을 지원하는지 확인합니다.
@@ -41,11 +41,11 @@
   python3 -I .baseline/baseline.py enqueue --help
   ```
 - 출력에 `--cloud` 옵션(`자동 병합만 enqueue workflow에 댓글로 요청한다(BASELINE_CLOUD가 비어 있지 않아도 같다)`)이 있어야 합니다.
-- PR을 연 뒤 `review-preflight <PR>`로 자동 병합 등급인지 확인하고, 필수 CI 통과와 `review-status <PR>`의 `병합 준비: 예`를 확인한 다음 최신 검증 HEAD SHA로 한 번만 요청합니다.
+- PR을 연 뒤 `AGENTS.md`의 `상시 지시`, `review-preflight <PR>`의 자동 병합 등급, 필수 CI 통과, `review-status <PR>`의 `병합 준비: 예`를 확인한 다음 최신 검증 HEAD SHA로 한 번만 요청합니다.
   ```bash
   BASELINE_CLOUD=1 python3 -I .baseline/baseline.py enqueue <PR> <40자 SHA> --cloud
   ```
-- 소유자 병합 등급이거나 `--cloud` 옵션이 없으면 큐에 넣지 않고 중단합니다.
+- 소유자 병합 등급이거나 `--cloud` 옵션이 없으면 큐에 넣지 않고 중단합니다. 클라우드에서 지목 병합(`--owner-instructed`)은 금지합니다.
 
 ## 3. 사용 가능한 브라우저 QA 점검법
 
