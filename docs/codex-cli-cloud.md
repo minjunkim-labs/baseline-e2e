@@ -93,7 +93,8 @@ git ls-remote origin HEAD refs/heads/main
 
 ## 저장소 루트에서 v2.18.0 확인하기
 
-저장소 루트로 다시 이동해 `.baseline/baseline.json`의 `version`을 확인합니다.
+저장소 루트로 다시 이동합니다. 아래 명령은 미반영 변경이 없고 원격 `main`과 일치하는
+신뢰할 수 있는 `main`에서만 실행합니다. 먼저 `.baseline/baseline.json`의 `version`을 확인합니다.
 두 문서 PR의 기준 버전은 `2.18.0`입니다.
 
 ```sh
