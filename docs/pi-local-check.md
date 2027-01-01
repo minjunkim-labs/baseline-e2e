@@ -32,7 +32,7 @@ python3 -I .baseline/baseline.py run verify
 
 다음 순서로 진행합니다. PR을 열기 전에는 각 명령의 도움말만 확인했습니다. 실제 PR 처리 결과는 확인하지 않음.
 
-1. `review-preflight`에 PR 번호를 넣어 등급을 확인합니다. 소유자 병합이면 멈춥니다.
+1. `review-preflight`에 PR 번호를 넣어 등급을 확인합니다. 소유자 병합이면 자동 병합 절차를 중단하고 `AGENTS.md`의 보안 리뷰 절차를 따릅니다.
 2. `review-status`에 같은 번호를 넣어 필수 CI와 병합 준비 여부를 확인합니다.
 3. 자동 병합 등급이고 병합 준비가 됐을 때만 `enqueue`에 PR 번호와 리뷰한 head의 40자 SHA를 차례로 넣습니다. 로컬에서는 `--cloud`를 붙이지 않습니다.
 
